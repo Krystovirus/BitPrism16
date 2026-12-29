@@ -194,9 +194,9 @@ public static partial class SpriteMain
 
             music_control = 10;
             link_disable_sprite_damage = 1;
-            MasterSword_SpawnPendantProp(k, 9);
+            MasterSword_SpawnPendantProp(k, (byte)(ParallelWorlds.On ? 13 : 9));   // (05:8933)
             MasterSword_SpawnPendantProp(k, 11);
-            MasterSword_SpawnPendantProp(k, 15);
+            MasterSword_SpawnPendantProp(k, (byte)(ParallelWorlds.On ? 9 : 15));
             MasterSword_SpawnLightWell(k);
             sprite_ai_state[k] = 1;
             sprite_delay_main[k] = 240;
@@ -232,7 +232,7 @@ public static partial class SpriteMain
             if (sprite_delay_main[k] == 0) {
                 Ram.Set_save_ow_event_info((byte)overworld_screen_index, (byte)(Ram.Get_save_ow_event_info((byte)overworld_screen_index) | 0x40));
                 item_receipt_method = 0;
-                Player.Link_ReceiveItem(1, 0);
+                Player.Link_ReceiveItem((byte)(ParallelWorlds.On ? 3 : 1), 0);   // (05:89B0)
                 if (GameHost.Story.GameWritesEvent(GameHost.kEvMasterSwordDrawn))   // port: story event (mods)
                     savegame_map_icons_indicator = 5;
                 link_unk_master_sword = 0;
@@ -551,7 +551,7 @@ public static partial class SpriteMain
     // C: sprite_main.c:6416
     private static void Sprite_HeartContainer(int k)  // 85ef47
     {
-        if ((byte)cur_palace_index_x2 == 26) {
+        if ((byte)cur_palace_index_x2 == 26 || ParallelWorlds.On) {   // (05:EF4C: heart containers come from chests and people)
             sprite_state[k] = 0;
             return;
         }
@@ -1714,7 +1714,8 @@ public static partial class SpriteMain
 
     // These are complex WishPond state machines - minimal stubs for now
     // that handle the core state transitions without crashing.
-    private static readonly byte[] kWishPondMsgs = { 0x8f, 0x90, 0x92, 0x91, 0x93 };
+    private static byte[] kWishPondMsgs => VersionTables.Bytes("kWishPondMsgs", kWishPondMsgs_Own);
+    private static readonly byte[] kWishPondMsgs_Own = { 0x8f, 0x90, 0x92, 0x91, 0x93 };
     // port: Game.Rules.World.PondsTakeBottles: no question asked, Link's first empty bottle thrown in when he comes near
     private static void WishPond_TakesBottles(int k)
     {
@@ -1823,6 +1824,10 @@ public static partial class SpriteMain
             break;
         case 6:
             sprite_ai_state[k] = 7;
+            if (ParallelWorlds.On) {
+                ParallelWorlds.FairyAnswers(k);
+                return;
+            }
             if (savegame_is_darkworld == 0) {
                 if (sprite_graphics[k] == 12) {
                     sprite_graphics[k] = 42;
@@ -1908,8 +1913,10 @@ public static partial class SpriteMain
 
     private static readonly byte[] kHappinessPondCost = { 5, 20, 25, 50 };
     private static readonly byte[] kHappinessPondCostHex = { 5, 0x20, 0x25, 0x50 };
-    private static readonly byte[] kMaxBombsForLevelHex = { 0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50 };
-    private static readonly byte[] kMaxArrowsForLevelHex = { 0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70 };
+    private static byte[] kMaxBombsForLevelHex => VersionTables.Bytes("kMaxBombsForLevelHex", kMaxBombsForLevelHex_Own);
+    private static readonly byte[] kMaxBombsForLevelHex_Own = { 0x10, 0x15, 0x20, 0x25, 0x30, 0x35, 0x40, 0x50 };
+    private static byte[] kMaxArrowsForLevelHex => VersionTables.Bytes("kMaxArrowsForLevelHex", kMaxArrowsForLevelHex_Own);
+    private static readonly byte[] kMaxArrowsForLevelHex_Own = { 0x30, 0x35, 0x40, 0x45, 0x50, 0x55, 0x60, 0x70 };
     private static readonly ushort[] kHappinessPondLuckMsg = { 0x150, 0x151, 0x152, 0x153 };
     private static readonly byte[] kHappinessPondLuck = { 1, 0, 0, 2 };
     public static void Sprite_HappinessPond(int k)  // 86c44c
@@ -2434,20 +2441,22 @@ public static partial class SpriteMain
         var info = new Sprite.PrepOamCoordsRet();
         Sprite_PrepOamCoord(k, ref info);
         if (Sprite_ReturnIfInactive(k)) return;
-        if (sprite_delay_main[k] == 24) {
+        if (sprite_delay_main[k] == (ParallelWorlds.On ? 5 : 24)) {
             int j = Sprite_SpawnFireball(k);
             if (j >= 0) {
                 sprite_defl_bits[j] |= 8;
                 sprite_bump_damage[j] = 4;
                 int i = Sprite_DirectionToFaceLink(j, out _);
-                sprite_x_vel[j] = (byte)kXYvel[i + 2];
-                sprite_y_vel[j] = (byte)kXYvel[i];
+                if (!ParallelWorlds.On) {   // (1D:C887: straight at Link)
+                    sprite_x_vel[j] = (byte)kXYvel[i + 2];
+                    sprite_y_vel[j] = (byte)kXYvel[i];
+                }
                 Sprite_SetX(j, (ushort)(Sprite_GetX(j) + kX[i]));
                 Sprite_SetY(j, (ushort)(Sprite_GetY(j) + kY[i]));
             }
         } else if (sprite_delay_main[k] == 0) {
             if (button_b_frames != 0 && sprite_floor[k] == link_is_on_lower_level)
-                sprite_delay_main[k] = 32;
+                sprite_delay_main[k] = (byte)(ParallelWorlds.On ? 12 : 32);
         }
     }
 
@@ -2844,6 +2853,15 @@ public static partial class SpriteMain
             oam = Oam.GetOamCurPtr();
             for (int i = 0; i < 4; i++, oam += 4)
             {
+                if (Oam.WideView)
+                {
+                    // port: the OAM's bytes only tell places of a 256 pixel picture. In a wide one the bar also hit Link 256 pixels beside
+                    // it, on a bare floor (gothman669): its balls' whole places.
+                    if ((uint)((short)info.x + sinval * (4 - i) / 4 + BG2HOFS_copy2 - link_x_coord + 12) < 24 &&
+                        (uint)((short)info.y + cosval * (4 - i) / 4 + BG2VOFS_copy2 - link_y_coord + 4) < 16)
+                        Sprite.Sprite_AttemptDamageToLinkPlusRecoil(k);
+                    continue;
+                }
                 if ((bytewise_extended_oam[(oam - Oam.oam_buf) >> 2] & 1) != 0)
                     continue;
                 if ((byte)(g_ram[oam + 0] + BG2HOFS_copy2 - link_x_coord + 12) < 24 &&
@@ -2977,6 +2995,7 @@ public static partial class SpriteMain
         if (Sprite.Sprite_ReturnIfInactive(k)) return;
         if (flag_is_link_immobilized == 0 && Sprite.Sprite_CheckIfLinkIsBusy()) return;
         link_position_mode &= unchecked((byte)~0x20);
+        bool own = ParallelWorlds.On && OpenWorld.AreaOf(k) != 0x80;   // (1E:E091)
         if (OpenWorld.AreaOf(k) != 48)
         {
             if (link_direction_facing != 0 || !Sprite.Sprite_CheckDamageToLink_same_layer(k)) return;
@@ -2985,12 +3004,12 @@ public static partial class SpriteMain
                 player_handler_timer = 0;
                 link_position_mode = 32;
                 sound_effect_1 = 0;
-                Sprite.Sprite_ShowMessageUnconditional(0xb7);
+                Sprite.Sprite_ShowMessageUnconditional((ushort)(own ? 0x20 : 0xb7));
             }
             else
             {
                 if (!Sprite.Sprite_PressedA(k)) return;
-                Sprite.Sprite_ShowMessageUnconditional(0xb6);
+                Sprite.Sprite_ShowMessageUnconditional((ushort)(own ? 0xbc : 0xb6));
             }
         }
         else
@@ -3007,7 +3026,7 @@ public static partial class SpriteMain
                 button_b_frames = 1;
                 link_delay_timer_spin_attack = 0;
                 link_player_handler_state = Player.kPlayerState_OpeningDesertPalace;
-                Sprite.Sprite_ShowMessageUnconditional(0xbd);
+                Sprite.Sprite_ShowMessageUnconditional((ushort)(ParallelWorlds.On ? 0x20 : 0xbd));
             }
             else
             {

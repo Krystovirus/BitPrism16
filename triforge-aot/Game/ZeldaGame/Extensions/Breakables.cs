@@ -28,8 +28,9 @@ public static class Breakables
             // (the part of the room that is loaded: a mod's big room has several)
             if (main_module_index != 7 || (x ^ link_x_coord) >> 9 != 0 || (y ^ link_y_coord) >> 9 != 0)
                 return 0;
-            byte tile = Get_dung_bg2_attr_table((y & 0x1f8) * 8 + (x >> 3 & 0x3f) + (level != 0 ? 0x1000 : 0));
-            return (tile & 0xf0) == 0x70 && (Get_dung_replacement_tile_state(tile & 0xf) & 0xf0f0) == 0x1010 ? Pot : 0;
+            int at = (y & 0x1f8) * 8 + (x >> 3 & 0x3f) + (level != 0 ? 0x1000 : 0);
+            byte tile = Get_dung_bg2_attr_table(at);
+            return (tile & 0xf0) == 0x70 && (ObjectSlots.State(ObjectSlots.At(at, tile)) & 0xf0f0) == 0x1010 ? Pot : 0;
         }
         if (!OwExtTilemap.IsOverworld(main_module_index))
             return 0;

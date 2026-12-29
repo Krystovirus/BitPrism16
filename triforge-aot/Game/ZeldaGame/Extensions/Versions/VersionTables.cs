@@ -37,6 +37,7 @@ public static class VersionTables
         Language = CodeRevision = "us";
         Read(Path.ChangeExtension(assetsFile, ".tables"));
         GameCode.Use(CodeRevision);
+        ChineseRomUi.Load(assetsFile, Language, s_tables);
     }
 
     private static void Read(string path)
@@ -102,6 +103,12 @@ public static class VersionTables
     /// <summary>The version's own bytes of that table, else the code's.</summary>
     public static sbyte[] SBytes(string name, sbyte[] own) =>
         s_tables.TryGetValue(name, out var t) ? Made(name, () => Array.ConvertAll(t, b => (sbyte)b)) : own;
+
+    /// <summary>The version's own words of that table as bytes (a C table of small numbers the ROM holds as words), else the code's.</summary>
+    public static byte[] LowBytes(string name, byte[] own) =>
+        s_tables.TryGetValue(name, out var t)
+            ? Made(name + "/bytes", () => { var b = new byte[t.Length / 2]; for (int i = 0; i < b.Length; i++) b[i] = t[i * 2]; return b; })
+            : own;
 
     private static T Made<T>(string key, Func<T> make)
     {

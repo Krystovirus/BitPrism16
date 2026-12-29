@@ -359,9 +359,23 @@ public static class RoomStore
         }
     }
 
+    /// <summary>What was taken from the pots of a room past the 16th with something in it (bit = 1 &lt;&lt; its place in the room's list; the game's word holds 16).</summary>
+    public static readonly Dictionary<int, ulong> MorePots = new();
+
+    /// <summary>What a pot past the 16th holds is taken. False: it was already.</summary>
+    public static bool TakeFromPot(int room, int index)
+    {
+        if (index >= ObjectSlots.Max)
+            return true;
+        ulong taken = MorePots.GetValueOrDefault(room), bit = 1UL << index;
+        MorePots[room] = taken | bit;
+        return (taken & bit) == 0;
+    }
+
     /// <summary>The game clears the revealed pots on entering a dungeon (memset of pots_revealed_in_room).</summary>
     public static void ClearExtPots()
     {
+        MorePots.Clear();
         ExtPots?.Clear();
     }
 }

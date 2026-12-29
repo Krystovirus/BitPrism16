@@ -19,7 +19,7 @@ public static partial class Dungeon
         if ((attr & 0xf0) != 0x70)
             return 0xffff;
 
-        ushort rt = Get_dung_replacement_tile_state(attr & 0xf);
+        ushort rt = ObjectSlots.State(ObjectSlots.At(xy, attr));
         if (rt == 0)
             return 0xffff;
         if ((rt & 0xf0f0) == 0x2020)
@@ -31,22 +31,22 @@ public static partial class Dungeon
         while (dung_misc_objs_index != dung_index_of_torches_start)
         {
             int k = dung_misc_objs_index >> 1;
-            int st = Get_dung_replacement_tile_state(k);
+            int st = ObjectSlots.State(k);
             if (st == 1)
             {
                 RoomDraw_16x16Single((byte)(k * 2));
                 Set_dung_object_tilemap_pos(k, (ushort)(Get_dung_object_tilemap_pos(k) + kPushBlockMoveDistances[push_block_direction >> 1]));
-                Set_dung_replacement_tile_state(k, 2);
+                ObjectSlots.SetState(k, 2);
             }
             else if (st == 2)
             {
                 PushBlock_Slide((byte)(k * 2));
 
-                if (Get_dung_replacement_tile_state(dung_misc_objs_index >> 1) == 3)
+                if (ObjectSlots.State(dung_misc_objs_index >> 1) == 3)
                 {
                     PushBlock_CheckForPit((byte)dung_misc_objs_index);
-                    Set_dung_replacement_tile_state(dung_misc_objs_index >> 1,
-                        (ushort)(Get_dung_replacement_tile_state(dung_misc_objs_index >> 1) + 1));
+                    ObjectSlots.SetState(dung_misc_objs_index >> 1,
+                        (ushort)(ObjectSlots.State(dung_misc_objs_index >> 1) + 1));
                 }
             }
             else if (st == 4)
@@ -89,12 +89,13 @@ public static partial class Dungeon
         if (attr == 0x23)
         {
             related_to_trapdoors_somehow = (ushort)(dung_flag_trapdoors_down ^ 1);
-            Set_dung_replacement_tile_state(y, 4);
+            ObjectSlots.SetState(y, 4);
         }
         else
         {
-            Set_dung_replacement_tile_state(y, 0xffff);
+            ObjectSlots.SetState(y, 0xffff);
         }
+        DungBigRoom.BlockRests(y, dungeon_room_index, p);   // port: a mod's big room: to be put back
         Dungeon_Store2x2((ushort)p, 0x922, 0x932, 0x923, 0x933, 0x27);
     }
 
@@ -110,7 +111,7 @@ public static partial class Dungeon
 
         if (++pushedblocks_some_index == 4)
         {
-            g_ram[0x500 + y * 2] = 0;  // BYTE(dung_replacement_tile_state[y]) = 0
+            ObjectSlots.SetState(y, (ushort)(ObjectSlots.State(y) & 0xff00));  // BYTE(dung_replacement_tile_state[y]) = 0
             pushedblocks_some_index = 0;
             int i = (Get_index_of_changable_dungeon_objs(1) - 1) == y ? 1 : 0;
             Set_index_of_changable_dungeon_objs(i, 0);
@@ -143,8 +144,8 @@ public static partial class Dungeon
         ushort xy = (ushort)((y << 3) | (x >> 3) | (link_is_on_lower_level != 0 ? 0x1000 : 0x0));
 
         byte attr = Get_dung_bg2_attr_table(xy);
-        attr &= 0xf;
-        ushort rt = Get_dung_replacement_tile_state(attr);
+        attr = (byte)ObjectSlots.At(xy, attr);
+        ushort rt = ObjectSlots.State(attr);
 
         if ((rt & 0xf0f0) == 0x1010)
         {
@@ -177,7 +178,7 @@ public static partial class Dungeon
     }
     public static byte HandleItemTileAction_Dungeon(ushort x, ushort y)
     {
-        if ((link_item_in_hand & 2) == 0)
+        if ((link_item_in_hand & 2) == 0 && !(ParallelWorlds.On && (value_computed_for_player_oam & 0x27) != 0))   // 21:FC70: its sword breaks pots
         {
             if ((enhanced_features0 & Features.kFeatures0_BreakPotsWithSword) == 0 ||
                 button_b_frames == 0 ||
@@ -188,21 +189,24 @@ public static partial class Dungeon
         byte tile = Get_dung_bg2_attr_table(pos);
         if ((tile & 0xf0) == 0x70)
         {
-            ushort tile2 = Get_dung_replacement_tile_state(tile & 0xf);
+            int slot = ObjectSlots.At(pos, tile);
+            ushort tile2 = ObjectSlots.State(slot);
             if ((tile2 & 0xf0f0) == 0x4040)
             {
                 // Hammer peg - only hammers
                 if ((link_item_in_hand & 2) == 0)
                     return 0;
-                dung_misc_objs_index = (ushort)((tile & 0xf) * 2);
+                dung_misc_objs_index = (ushort)(slot * 2);
                 RoomDraw_16x16Single((byte)dung_misc_objs_index);
                 sound_effect_1 = 0x11;
             }
             else if ((tile2 & 0xf0f0) == 0x1010)
             {
+                if (ParallelWorlds.On && link_player_handler_state == Player.kPlayerState_StartDash && link_direction_facing == 2)
+                    link_y_coord -= 2;   // 21:FCC0
                 // Pot
-                dung_misc_objs_index = (ushort)((tile & 0xf) * 2);
-                RevealPotItem(pos, Get_dung_object_tilemap_pos(tile & 0xf));
+                dung_misc_objs_index = (ushort)(slot * 2);
+                RevealPotItem(pos, Get_dung_object_tilemap_pos(slot));
                 RoomDraw_16x16Single((byte)dung_misc_objs_index);
                 Point16U pt = default;
                 ManipBlock_Something(ref pt);
@@ -248,7 +252,12 @@ public static partial class Dungeon
 
         if (data < 0x80)
         {
-            if (data != 8)
+            if (data != 8 && index >= 16)   // port: a mod's room's pots past the 16th
+            {
+                if (!RoomStore.TakeFromPot(dungeon_room_index, index))
+                    return;
+            }
+            else if (data != 8)
             {
                 ushort mask = (ushort)(1 << index);
                 ushort pr = Get_pots_revealed_in_room(dungeon_room_index);
@@ -260,8 +269,8 @@ public static partial class Dungeon
         }
         else if (data != 0x88)
         {
-            int j = Get_dung_bg2_attr_table(pos6) & 0xf;
-            int k = j - (Get_dung_replacement_tile_state(j) & 0xf);
+            int j = ObjectSlots.At(pos6, Get_dung_bg2_attr_table(pos6));
+            int k = j - (ObjectSlots.State(j) & 0xf);
             dung_misc_objs_index = (ushort)(2 * k);
             sound_effect_2 = 0x1b;
             int src = 0;
@@ -452,7 +461,7 @@ public static partial class Dungeon
                     if ((chest_room & 0x8000) != 0)
                     {
                         // Big chest - needs big key
-                        if (!HasBigKey())
+                        if (!(ParallelWorlds.On ? ParallelWorlds.HasChestKey : HasBigKey()))
                         {
                             dialogue_message_index = 0x7a;
                             Misc.Main_ShowTextMessage();
@@ -998,24 +1007,26 @@ public static partial class Dungeon
             }
         }
 
-        for (i = 0, t = 0x7070; i != dung_misc_objs_index; i += 2, t += 0x101)
+        for (i = 0, t = 0x7070; i != dung_misc_objs_index; i += 2, t = (t & 0xf0f) == 0xf0f ? 0x7070 : t + 0x101)
         {
-            ushort k = Get_dung_replacement_tile_state(i >> 1);
+            ushort k = ObjectSlots.State(i >> 1);
             if ((k & 0xf0) != 0x30)
             {
                 int j = (Get_dung_object_tilemap_pos(i >> 1) & 0x3fff) >> 1;
                 WriteAttr2(j + XY(0, 0), (ushort)t);
                 WriteAttr2(j + XY(0, 1), (ushort)t);
+                ObjectSlots.BehaviorWritten(j, i >> 1);
             }
         }
 
         if (i != dung_index_of_torches)
         {
-            for (t = 0xc0c0; i != dung_index_of_torches; i += 2, t = (t & 0xefef) + 0x101)
+            for (t = 0xc0c0; i != dung_index_of_torches; i += 2, t = t + 0x101 & 0xefef)
             {
                 int j = (Get_dung_object_tilemap_pos(i >> 1) & 0x3fff) >> 1;
                 WriteAttr2(j + XY(0, 0), (ushort)t);
                 WriteAttr2(j + XY(0, 1), (ushort)t);
+                ObjectSlots.BehaviorWritten(j, i - dung_index_of_torches_start >> 1);
             }
             dung_index_of_torches = 0;
         }
@@ -1028,11 +1039,12 @@ public static partial class Dungeon
                 goto no_big_key_locks;
             if (tag1 == 0x27 || tag1 == 0x3c || tag1 == 0x3e || tag1 >= 0x29 && tag1 < 0x33)
                 goto no_big_key_locks;
+            bool hides = tag0 == kTagHidesChests || tag1 == kTagHidesChests;   // port: a mod's: the small chests only, a big one and the locks are there
 
             for (; i != dung_num_chests_x2; i += 2, t += 0x101)
             {
                 int k = Get_dung_chest_locations(i >> 1);
-                if (k != 0)
+                if (k != 0 && !(hides && (k & 0x8000) == 0))
                 {
                     int j = (k & 0x7fff) >> 1;
                     t = ChestAttr(i >> 1);   // port: more than 6 chests in a mod's room
@@ -1356,7 +1368,7 @@ public static partial class Dungeon
         if (((o >> 8) & 0xf) == (byte)Get_pushedblocks_target(i))
         {
             int j = Get_index_of_changable_dungeon_objs(i) - 1;
-            Set_dung_replacement_tile_state(j, (ushort)(Get_dung_replacement_tile_state(j) + 1));
+            ObjectSlots.SetState(j, (ushort)(ObjectSlots.State(j) + 1));
             link_cant_change_direction &= unchecked((byte)~4);
             bitmask_of_dragstate &= unchecked((byte)~4);
         }
@@ -1627,7 +1639,8 @@ public static partial class Dungeon
     // ========== Torch ==========
     public static void Dungeon_ExtinguishTorch()
     {
-        int y = (byte_7E0333 & 0xf) * 2 + dung_index_of_torches_start;
+        int torch = ObjectSlots.Torch(byte_7E0333);
+        int y = torch * 2 + dung_index_of_torches_start;
         Set_dung_object_tilemap_pos(y >> 1, (ushort)(Get_dung_object_tilemap_pos(y >> 1) & 0x7fff));
         ushort r8 = Get_dung_object_tilemap_pos(y >> 1);
 
@@ -1648,7 +1661,7 @@ public static partial class Dungeon
             submodule_index = 10;
             subsubmodule_index = 0;
         }
-        Set_dung_torch_timers(byte_7E0333 & 0xf, 0);
+        Set_dung_torch_timers(torch, 0);
         byte_7E0333 = 0;
     }
 

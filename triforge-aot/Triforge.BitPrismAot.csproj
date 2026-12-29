@@ -4,9 +4,10 @@
     <TargetFramework Condition="'$(BitPrismTargetFramework)' != ''">$(BitPrismTargetFramework)</TargetFramework>
     <AssemblyName>triforge_aot_core</AssemblyName>
     <RootNamespace>Triforge</RootNamespace>
+    <Version>1.10.1</Version>
     <OutputType>Library</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <ImplicitUsings>disable</ImplicitUsings>
+    <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
 
@@ -26,8 +27,9 @@
     <LinkerArg Include="-Wl,-z,max-page-size=16384" />
   </ItemGroup>
 
-  <!-- Zelda 1 embedded sprite/tile CSV definitions -->
+  <!-- Embedded NES ROM tables (1.10.1) and Zelda 1 sprite/tile CSV definitions -->
   <ItemGroup>
-    <EmbeddedResource Include="Zelda1\Data\*.csv" LogicalName="zelda1/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="RomData\NesTables.bin" LogicalName="NesTables.bin" />
+    <EmbeddedResource Include="Zelda1\Extract\Data\*.csv" LogicalName="zelda1/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

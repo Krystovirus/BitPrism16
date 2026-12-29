@@ -81,6 +81,30 @@ public static partial class Poly
         4, 3, 0, 2, 4, 3,
     };
 
+    /// <summary>The models of the game's data (a version's own: VersionTables kPoly_Models, 09:FF8C: each its corners and
+    /// sides, where they are, then their bytes), else the C's.</summary>
+    private static PolyConfig Model(int which)
+    {
+        byte[] t = VersionTables.Bytes("kPoly_Models", null);
+        if (t == null)
+            return kPolyConfigs[which];
+        const int kFrom = 0xff8c;
+        int at = which * 6;
+        var c = new PolyConfig
+        {
+            num_vtx = t[at], num_poly = t[at + 1],
+            vtx_val = (ushort)(t[at + 2] | t[at + 3] << 8), polys_val = (ushort)(t[at + 4] | t[at + 5] << 8),
+        };
+        c.vertex = new Vertex3[c.num_vtx];
+        for (int i = 0; i < c.num_vtx; i++)
+        {
+            int v = c.vtx_val - kFrom + i * 3;
+            c.vertex[i] = new Vertex3((sbyte)t[v], (sbyte)t[v + 1], (sbyte)t[v + 2]);
+        }
+        c.poly = t[(c.polys_val - kFrom)..];
+        return c;
+    }
+
     private static readonly PolyConfig[] kPolyConfigs = {
         new() { num_vtx = 6, num_poly = 8, vtx_val = 0xff98, polys_val = 0xffaa, vertex = kPoly0_Vtx, poly = kPoly0_Polys },
         new() { num_vtx = 6, num_poly = 5, vtx_val = 0xffd2, polys_val = 0xffe4, vertex = kPoly1_Vtx, poly = kPoly1_Polys },
@@ -124,7 +148,7 @@ public static partial class Poly
         poly_var1 = (ushort)(poly_config1 * 2 + 0x80);
         poly_tmp0 = (ushort)(poly_which_model * 2);
 
-        var poly_config = kPolyConfigs[poly_which_model];
+        var poly_config = Model(poly_which_model);
         poly_config_num_vertex = poly_config.num_vtx;
         poly_config_num_polys = poly_config.num_poly;
         poly_fromlut_ptr2 = poly_config.vtx_val;
@@ -145,7 +169,7 @@ public static partial class Poly
 
     public static void Polyhedral_OperateRotation()
     {
-        var poly_config = kPolyConfigs[poly_which_model];
+        var poly_config = Model(poly_which_model);
         var vtx = poly_config.vertex;
         int i = poly_config_num_vertex;
         do
@@ -181,7 +205,7 @@ public static partial class Poly
 
     public static void Polyhedral_DrawPolyhedron()
     {
-        var poly_config = kPolyConfigs[poly_which_model];
+        var poly_config = Model(poly_which_model);
         var src = poly_config.poly;
         int srcIdx = 0;
         do

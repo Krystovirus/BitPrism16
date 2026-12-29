@@ -697,6 +697,7 @@ public static class ExtSpriteSlots
         FollowSlots(a, b);
         SpriteTrails.Swap(a, b);
         DungBigRoom.SlotsSwapped(a, b);
+        RoomPictures.SlotsSwapped(a, b);
         OpenWorld.SlotsSwapped(a, b);
         foreach (var x in s_bytes) (x[a], x[b]) = (x[b], x[a]);
         foreach (var x in s_words) (x[a], x[b]) = (x[b], x[a]);

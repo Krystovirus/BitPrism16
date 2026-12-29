@@ -83,6 +83,8 @@ public static class OptionsMenu
     /// the empty rows under COPY, and "OPTIONS" where it was, in its font's letters two columns apart.</summary>
     public static void DrawFileSelectEntriesJapanese()
     {
+        if (ChineseRomUi.DrawFileOptions())
+            return;
         const ushort kJpBlank = 0x188, kJpPal = 0x1c00;
         ushort[][] rows = { Row(25, 5), Row(26, 5) };
         if (!Array.TrueForAll(rows, r => r != null))

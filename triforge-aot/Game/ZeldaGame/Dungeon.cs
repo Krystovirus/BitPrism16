@@ -47,7 +47,8 @@ public static partial class Dungeon
     // ========== Static Data Tables ==========
     private static readonly ushort[] kBossRooms = { 200, 51, 7, 32, 6, 90, 41, 144, 222, 164, 172, 13 };
     private static readonly byte[] kDungeonExit_From = { 200, 51, 7, 32, 6, 90, 41, 144, 222, 164, 172, 13 };
-    private static readonly byte[] kDungeonExit_To = { 201, 99, 119, 32, 40, 74, 89, 152, 14, 214, 219, 13 };
+    private static byte[] kDungeonExit_To => VersionTables.Bytes("kDungeonExit_To", kDungeonExit_To_Own);
+    private static readonly byte[] kDungeonExit_To_Own = { 201, 99, 119, 32, 40, 74, 89, 152, 14, 214, 219, 13 };
 
     private static readonly ushort[] kObjectSubtype1Params = {
         0x3d8, 0x2e8, 0x2f8, 0x328, 0x338, 0x400, 0x410, 0x388, 0x390, 0x420, 0x42a, 0x434, 0x43e, 0x448, 0x452, 0x45c,
@@ -137,7 +138,8 @@ public static partial class Dungeon
     private static readonly byte[] kMovingWall_Sizes0 = { 5, 7, 11, 15 };
     private static readonly byte[] kMovingWall_Sizes1 = { 8, 16, 24, 32 };
 
-    private static readonly byte[] kWatergateLayout = {
+    private static byte[] kWatergateLayout => VersionTables.Bytes("kWatergateLayout", kWatergateLayout_Own);
+    private static readonly byte[] kWatergateLayout_Own = {
         0x1b, 0xa1, 0xc9,
         0x51, 0xa1, 0xc9,
         0x92, 0xa1, 0xc9,
@@ -225,7 +227,22 @@ public static partial class Dungeon
     internal static (int Sp0, int Sp5, int Sp6) SpritePalettesOf(int palette) =>
         palette >= 0 && palette < kDungPalinfos.Length ? (kDungPalinfos[palette].pal1, kDungPalinfos[palette].pal2, kDungPalinfos[palette].pal3) : (0, 0, 0);
 
-    private static readonly DungPalInfo[] kDungPalinfos = {
+    // a version's own (0E:D460): four bytes each
+    private static DungPalInfo[] kDungPalinfos
+    {
+        get
+        {
+            var own = VersionTables.Bytes("kDungPalinfos", []);
+            if (own.Length == 0)
+                return kDungPalinfos_Own;
+            var infos = new DungPalInfo[own.Length / 4];
+            for (int i = 0; i < infos.Length; i++)
+                infos[i] = new DungPalInfo { pal0 = own[i * 4], pal1 = own[i * 4 + 1], pal2 = own[i * 4 + 2], pal3 = own[i * 4 + 3] };
+            return infos;
+        }
+    }
+
+    private static readonly DungPalInfo[] kDungPalinfos_Own = {
         new DungPalInfo{ pal0=0, pal1=0, pal2=3, pal3=1 },
         new DungPalInfo{ pal0=2, pal1=0, pal2=3, pal3=1 },
         new DungPalInfo{ pal0=4, pal1=0, pal2=10, pal3=1 },
@@ -645,7 +662,8 @@ public static partial class Dungeon
             if (GameHost.Story.GameWritesEvent(GameHost.kEvAgahnimBeaten))   // port: story event (mods)
             {
                 sram_progress_indicator = 3;
-                Set_save_ow_event_info(2, (byte)(Get_save_ow_event_info(2) | 0x20));
+                if (ParallelWorlds.On) link_item_moon_pearl = 1;   // 00:F974, in the place of the area's mark
+                else Set_save_ow_event_info(2, (byte)(Get_save_ow_event_info(2) | 0x20));
             }
             savegame_is_darkworld ^= 0x40;
             Overworld.Sprite_LoadGraphicsProperties_light_world_only();

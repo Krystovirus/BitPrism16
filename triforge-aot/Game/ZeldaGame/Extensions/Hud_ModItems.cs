@@ -89,8 +89,8 @@ public static partial class Hud
         int c = s_modCursor;
         if ((f & kJoypadH_Right) != 0) c++;
         else if ((f & kJoypadH_Left) != 0) c--;
-        else if ((f & kJoypadH_Down) != 0 && c + 5 < n) c += 5;
-        else if ((f & kJoypadH_Up) != 0 && c - 5 >= 0) c -= 5;
+        else if ((f & kJoypadH_Down) != 0 && c + kHudItemsPerRow < n) c += kHudItemsPerRow;
+        else if ((f & kJoypadH_Up) != 0 && c - kHudItemsPerRow >= 0) c -= kHudItemsPerRow;
         if (c >= n || c < 0)
         {
             // Back to the game's page, on its first (right) or last (left) item.
@@ -163,15 +163,22 @@ public static partial class Hud
         if (!s_modPage || host == null)
             return false;
         int p = kHudItemInVramPtr[s_modCursor % kHudItemCount];
-        Hud_DrawItem(dstBoxBase + HUDXY(25, 6), kModItemEmpty);
-        s_selCell = dstBoxBase + HUDXY(25, 6);   // its icon: ModItems_DrawOverlay
+        s_selCell = -1;
+        if (!PwMenu)
+        {
+            Hud_DrawItem(dstBoxBase + HUDXY(25, 6), kModItemEmpty);
+            s_selCell = dstBoxBase + HUDXY(25, 6);   // its icon: ModItems_DrawOverlay
+        }
         if ((timer_for_flashing_circle & 0x10) != 0)
             Hud_DrawFlashingCircle(p, palette);
         string name = (host.Name(s_modCursor) ?? "").ToUpperInvariant().PadRight(16);
         var text = new ushort[16];
         for (int i = 0; i < 16; i++)
             text[i] = name[i] >= 'A' && name[i] <= 'Z' ? (ushort)(0x2550 + name[i] - 'A') : (ushort)0x24f5;
-        Hud_DrawNxN(dstBoxBase + HUDXY(22, 8), text, 0, 8, 2);
+        if (PwMenu)
+            Hud_DrawNxN(HUDXY(8, 27), text, 0, 16, 1);
+        else
+            Hud_DrawNxN(dstBoxBase + HUDXY(22, 8), text, 0, 8, 2);
         return true;
     }
 

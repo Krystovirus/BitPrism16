@@ -174,6 +174,8 @@ public static partial class Tagalong
         tagalong_var3 = 0;
         tagalong_var4 = 0;
         link_speed_setting = 0;
+        if (ParallelWorlds.On)
+            link_player_handler_state = link_is_running = 0;   // (09:9F32, 07:FFCA)
 
         if ((enhanced_features0 & Features.kFeatures0_TurnWhileDashing) != 0)
         {
@@ -217,7 +219,7 @@ public static partial class Tagalong
             // port: the words also wait while a door's circle closes or opens (modules 15 and 16, or 15 just set by the door
             // Link took): shown there, the text leaves that module as the one to go on with, and the circle starts again
             // for ever (the original's fault). They come once Link plays again, in a room (7) or outside (9, 11).
-            if (!Follower_ValidateMessageFreedom() || GameHost.PortAdditions && main_module_index is not (7 or 9 or 11))
+            if (ParallelWorlds.On || !Follower_ValidateMessageFreedom() || GameHost.PortAdditions && main_module_index is not (7 or 9 or 11))
             {
                 word_7E02CD = 0;
             }
@@ -713,8 +715,8 @@ public static partial class Tagalong
 
         int spr_offs =
             (link_y_coord == yin && (ain & 3) == 0 || link_y_coord < yin) ?
-                kTagalongDraw_SprOffs0[sort_sprites_setting] >> 2 :
-                kTagalongDraw_SprOffs1[sort_sprites_setting] >> 2;
+                kTagalongDraw_SprOffs0[PlayerOam.SpriteSort] >> 2 :
+                kTagalongDraw_SprOffs1[PlayerOam.SpriteSort] >> 2;
         oam_ext_cur_ptr = (ushort)(0xa20 + spr_offs);
         oam_cur_ptr = (ushort)(0x800 + spr_offs * 4);
 

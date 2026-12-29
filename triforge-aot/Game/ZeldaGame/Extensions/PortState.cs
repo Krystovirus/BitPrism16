@@ -21,9 +21,9 @@ public static class PortState
     private static readonly Type[] kTypes =
     {
         typeof(OpenWorld), typeof(OwWalls), typeof(OwOverlay), typeof(OwExtTilemap), typeof(OwLayout), typeof(OwBigArea), typeof(ExtSpriteSlots),
-        typeof(ExtAncillaSlots), typeof(DoorSlots), typeof(DungBigRoom), typeof(RoomStore), typeof(RoomFrame),
+        typeof(ExtAncillaSlots), typeof(DoorSlots), typeof(ObjectSlots), typeof(DungBigRoom), typeof(RoomStore), typeof(RoomFrame),
         typeof(PaletteFade), typeof(ViewReach), typeof(WideView), typeof(DungeonWideView), typeof(ExtCamera), typeof(ExtZoom), typeof(ExtStats),
-        typeof(HeldItem), typeof(ItemOrigin), typeof(OamOwners), typeof(Hud), typeof(Ending), typeof(Player), typeof(SpriteTrails), typeof(ExtWalk), typeof(SpriteMakers),
+        typeof(HeldItem), typeof(ItemOrigin), typeof(OamOwners), typeof(Hud), typeof(Ending), typeof(Player), typeof(SpriteTrails), typeof(ExtWalk), typeof(SpriteMakers), typeof(RoomPictures), typeof(PlayWatches),
     };
 
     // Kept by the classes listed but not state: data loaded once (a mod's definitions are the same in every game
@@ -31,16 +31,16 @@ public static class PortState
     // scratch buffers, and the areas' pictures, made again from the game's memory (OpenWorld.AfterRestore).
     private static readonly HashSet<string> kSkip = new()
     {
-        "RoomFrame.Rooms", "RoomStore.DataOffs", "RoomStore.DoorOffs", "RoomStore.HeaderOffs", "RoomStore.SpriteOffs",
+        "RoomFrame.Rooms", "RoomFrame.Loads", "RoomStore.DataOffs", "RoomStore.DoorOffs", "RoomStore.HeaderOffs", "RoomStore.SpriteOffs",
         "RoomStore.SecretOffs", "RoomStore.TeleMsg", "RoomStore.Empty", "RoomStore.TravelHi", "RoomStore.ModBlocks", "RoomStore.ModTorches", "RoomStore.StandFor",
         "RoomStore.DoorEntranceHi", "RoomStore.HoleEntranceHi", "RoomStore.StartingPointEntranceHi",
-        "DungBigRoom.s_defs", "DungBigRoom.s_open", "OpenWorld.s_saveBg2",
+        "DungBigRoom.s_defs", "DungBigRoom.s_rules", "DungBigRoom.s_open", "OpenWorld.s_saveBg2",
         "OpenWorld.s_banks", "OpenWorld.s_bankCache", "OpenWorld.s_sharedWith", "OpenWorld.s_spriteColors", "OpenWorld.s_newBanks",
         "ExtSpriteSlots.OamBank", "ExtSpriteSlots.CurrentBank", "ExtSpriteSlots.CurrentColors", "ExtSpriteSlots.s_oamSave", "ExtSpriteSlots.s_oamExtSave",
         "ExtSpriteSlots.s_trueXSave", "ExtSpriteSlots.s_trueXStampSave", "ExtSpriteSlots.s_orders", "Player.s_ramBeforeA",
         "PaletteFade.s_wanted", "PaletteFade.s_background", "PaletteFade.s_sprites", "PaletteFade.s_link", "PaletteFade.s_seen",
         "OwWalls.s_ground", "OwWalls.s_isReached", "OwOverlay.s_overlay", "OwOverlay.s_ramCopy",
-        "OwOverlay.s_drawn", "OwOverlay.s_drawnBank", "OwOverlay.s_weighed", "ExtWalk.s_way",
+        "OwOverlay.s_drawn", "OwOverlay.s_drawnBank", "OwOverlay.s_weighed", "ExtWalk.s_way", "RoomPictures.s_banks", "RoomPictures.s_colors", "RoomPictures.s_ramCopy",
     };
 
     // The states of the versions before are read too (a player's report, replayed here): a static is found by its name, but
@@ -111,6 +111,7 @@ public static class PortState
         WideView.Moved = false;   // (a state of a version that did not keep it: the view goes on to where the game is now)
         HeldItem.DungeonPrize = false;
         ExtZoom.Forget();
+        PlayWatches.Put(null);
         if (data == null)
         {
             ExtZoom.SetPicture();

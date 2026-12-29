@@ -163,6 +163,17 @@ public static class ViewReach
         return rx < -0x40 - xl || rx >= 0x130 + xr || ry < -0x40 - Top || ry >= 0x130 + Bottom;
     }
 
+    /// <summary>
+    /// True when a thing around screen offset (rx, ry) from the BG2 scroll, reaching <paramref name="half"/> pixels to each side, can
+    /// be seen in the wide picture's part past the SNES one. Always false without that part (the C's rules).
+    /// </summary>
+    public static bool ShowsPastTheC(int rx, int ry, int half)
+    {
+        Refresh();
+        return (Left | Right | Top | Bottom) != 0
+            && rx + half > -Left && rx - half < 256 + Right && ry + half > -Top && ry - half < 224 + Bottom;
+    }
+
     /// <summary>Widens a symmetric C margin (the ExtendScreen64 xt) to the visible reach on each side.</summary>
     public static void Widen(int xt, out int left, out int right)
     {

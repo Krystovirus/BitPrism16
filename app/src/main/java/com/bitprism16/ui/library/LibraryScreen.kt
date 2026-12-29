@@ -1,6 +1,7 @@
 package com.bitprism16.ui.library
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -33,10 +35,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bitprism16.R
 import com.bitprism16.scanner.MatchTier
 import com.bitprism16.scanner.ScannedRom
 import com.bitprism16.ui.theme.PrismAmber
@@ -126,20 +131,33 @@ fun LibraryScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Text(
-                        text = "BITPRISM 16",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 3.sp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.bitprism_icon_badge),
+                        contentDescription = "BitPrism16",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, PrismCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                     )
-                    Text(
-                        text = "RETRO TO ULTRA • STAGE 2 (BSNES-HD + TRIFORGE AOT)",
-                        color = Color(0xFF94A3B8),
-                        fontSize = 9.sp,
-                        letterSpacing = 2.sp
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.bitprism_wordmark),
+                            contentDescription = "BITPRISM RETRO TO ULTRA",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(30.dp)
+                        )
+                        Text(
+                            text = "STAGE 2 • BSNES-HD + TRIFORGE AOT",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 8.sp,
+                            letterSpacing = 1.6.sp
+                        )
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

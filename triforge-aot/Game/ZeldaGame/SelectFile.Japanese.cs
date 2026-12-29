@@ -202,6 +202,9 @@ public static partial class SelectFile
                 WriteU16(dst + 0x32, (ushort)(t + 0x10));
                 dst += 4;
             }
+            // The Japanese row has room for four 16-pixel kana; Chinese names use eight adjacent 8-pixel cells.
+            // Its 0x32-byte row pitch leaves the heart row and neighboring file stripes untouched.
+            ChineseRomUi.WriteFileActionNameToStripes(sram, k, vram_upload_data_offset + kNameOffset[k], 0x19);
 
             ushort health = (ushort)(sram[k * 0x500 + kSrmOffs_Health] >> 3);
             dst = vram_upload_data_offset + kHeartsOffset[k];
@@ -360,6 +363,8 @@ public static partial class SelectFile
                     WriteU16(dst + 0x16, (ushort)(t + 0x10));
                     dst += 4;
                 }
+                ChineseRomUi.WriteFileActionNameToStripes(sram, k,
+                    vram_upload_data_offset + kCopyFile_NameStripeBufferOffset[k], 0x0b);
             }
 
             FileSelect_DrawFairy(0x14, kCopyFile_FairyHeight[selectfile_R16]);
@@ -446,6 +451,7 @@ public static partial class SelectFile
                 if (Get_selectfile_arr1(k) == 0)
                     continue;
                 int nameOff = 0x500 * k + kSrmOffs_Name;
+                int nameDst = dst + 4;
                 for (int i = 0; i != 4; i++)
                 {
                     ushort n = (ushort)(BitConverter.ToUInt16(sram, nameOff + i * 2) + 0x1c00);
@@ -453,6 +459,8 @@ public static partial class SelectFile
                     WriteU16(dst + 0x1a, (ushort)(n + 0x10));
                     dst += 4;
                 }
+                // The Japanese lower row is +0x1a from the numeral cell; nameDst starts four bytes later.
+                ChineseRomUi.WriteFileActionNameToStripes(sram, k, nameDst, 0x0b);
             }
             vram_upload_offset = 0x7c;
 
@@ -668,6 +676,27 @@ public static partial class SelectFile
         // ========== Module04_NameFile (0C:D755) ==========
         public static void Module04_NameFile()
         {
+            if (ChineseRomUi.Active())
+            {
+                switch (submodule_index)
+                {
+                    case 0:
+                        ChineseRomUi.BeginName(selectfile_R16);
+                        NameFile_EraseSave();
+                        break;
+                    case 1:
+                        Module_NamePlayer_2();
+                        break;
+                    case 2:
+                        switch (ChineseRomUi.TickName(selectfile_R16))
+                        {
+                            case 1: InitializeSaveFile(); break;
+                            case 2: ReturnToFileSelect(); break;
+                        }
+                        break;
+                }
+                return;
+            }
             switch (submodule_index)
             {
                 case 0: NameFile_EraseSave(); break;
@@ -694,6 +723,8 @@ public static partial class SelectFile
             Array.Clear(ZeldaRtl.Env.sram, offs, 0x500);
             for (int i = 0; i < 4; i++)
                 BitConverter.TryWriteBytes(ZeldaRtl.Env.sram.AsSpan(offs + kSrmOffs_Name + i * 2), kNameBlank);
+            if (JapaneseMessages.Chinese)
+                WriteChineseLinkName(ZeldaRtl.Env.sram, offs);
         }
 
         /// <summary>The name screen's tables in its bank, from NameFile_CharacterLayout (0C:D7DF: 320 bytes) on, as the

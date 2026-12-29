@@ -29,7 +29,7 @@ internal static class SharedProfile
     /// <summary>The computer playing, as the launcher told the game (--shared-profile); null: the profile is this computer's own.</summary>
     public static string Player { get; set; }
 
-    // made again by each computer, or never a loss: not waited for
+    // made again by each computer, or never a loss: not waited for (a hack's in its own folder of the saves too)
     private static readonly string[] s_notWaited = { "previews", "moments" };
 
     /// <summary>That computer begins to play the profile.</summary>
@@ -84,7 +84,7 @@ internal static class SharedProfile
         foreach (string f in Directory.EnumerateFiles(saves, "*", SearchOption.AllDirectories))
         {
             string name = Path.GetRelativePath(saves, f).Replace('\\', '/');
-            if (!s_notWaited.Contains(name.Split('/')[0]) && !name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f)[0] is not ('.' or '~'))
+            if (!name.Split('/').SkipLast(1).Any(s_notWaited.Contains) && !name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f)[0] is not ('.' or '~'))
                 yield return (name, f);
         }
     }

@@ -21,6 +21,12 @@ public static partial class SpriteMain
             LostLink.Run(k, SpriteActive_Behave);   // port: a mod's sprite that does not know where Link is
         else
             SpriteActive_Behave(k);
+        // port: one a mod holds waits as when the game is paused, but the sword still reaches it
+        if (GameHost.Enemies.IsHeld(k) && Ram.sprite_state[k] == 9 && (Ram.flag_unk1 | Ram.submodule_index | Ram.sprite_pause[k]) == 0)
+        {
+            Sprite.Sprite_CheckDamageFromLink(k);
+            Ram.sprite_F[k] = 0;   // (not pushed)
+        }
     }
 
     private static void SpriteActive_Behave(int k)
@@ -30,7 +36,7 @@ public static partial class SpriteMain
             ExtSpriteSlots.ActiveRoutine(k);   // port: a mod's sprite (only in the extra slots; game types there run below)
             return;
         }
-        if (GameHost.Enemies.RunsOwnBehavior(k))
+        if (!GameHost.Enemies.IsHeld(k) && GameHost.Enemies.RunsOwnBehavior(k))
             return;   // port: a mod's behavior for this game sprite type
         byte type = sprite_type[k];
         if (type < kSpriteActiveRoutines.Length)

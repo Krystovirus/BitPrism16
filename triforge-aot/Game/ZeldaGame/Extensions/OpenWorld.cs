@@ -32,6 +32,10 @@ public static class OpenWorld
     private static bool s_building, s_switching;
     private static readonly bool[] s_dirty = new bool[64];   // an area's part of s_map holds its live changes (cut bushes...)
     private static int s_musicIn = -1;        // frames before the new area's song starts (as Overworld_FinalizeEntryOntoScreen)
+    // The song that fades out at an area's edge to come back with the next area's recording of it (0: none), the open world on or off:
+    // Overworld.OverworldTransition_SongByRules. Here for the states (PortState) to keep it.
+    internal static byte SongGoesOn;
+    private static bool s_songByWoods;        // ... Link having crossed the woods' edge: by the rules of the C's other transition
 
     /// <summary>A fade between two areas that do not look alike runs (the C's mosaic transition, without its mosaic).</summary>
     public static bool PlainFade;
@@ -62,6 +66,7 @@ public static class OpenWorld
     private static int OverlayKind(int area)
     {
         int a = area & 0x7f;
+        if (ParallelWorlds.On) return ParallelWorlds.Overlay(a) is 0x96 ? 0 : 0x100 + ParallelWorlds.Overlay(a);
         if ((a & 0x3f) == 0) return 1;                      // the woods' fog / canopy
         if (a is 3 or 5 or 7) return 2;                     // Death Mountain's clouds
         if (a is 0x43 or 0x45 or 0x47) return 3;            // the dark one's
@@ -76,6 +81,10 @@ public static class OpenWorld
         seen &= 0x7f;
         if (from == seen)
             return true;
+        if (ParallelWorlds.On && (ParallelWorlds.IsMaze(from) || ParallelWorlds.IsMaze(seen)))
+            return false;   // (its rule is in the C's transition)
+        if (ParallelWorlds.On && PwBorders.AreApart(from, seen))
+            return false;
         // Each area is drawn with its own graphics and colors (its bank; its colors meet Link's area's in a gradient,
         // BankBlendAt): only an overlay is one for the whole picture. The woods' and the swamp's end at their border
         // (OwOverlay), but in the story's rain, which falls everywhere.
@@ -245,7 +254,96 @@ public static class OpenWorld
         int wx = x8 << 3, la = s_liveArea, size = AreaSize(la);
         if ((uint)(wx - AreaX(la)) < (uint)size && (uint)(y - AreaY(la)) < (uint)size)
             return false;
+        if (ParallelWorlds.On && IsLeftToTheTransition(la, wx, y))
+            return false;
         return TryRead(wx, y, out m16);
+    }
+
+    // ---- Parallel Worlds: ground at a border that stops Link ----
+    // Some of its areas end in front of a solid row of the next one: its transition carries Link over it. On foot he would stop
+    // there, or after a jump down a cliff be shut in. So the transition runs there, and until it does the ground past the border
+    // is what the console reads.
+
+    private const int kCarried = 32;   // how far into the next area the transition takes his body
+
+    // The transition slides the view to the next area's edge and ends as it comes to just there: from past it, or from a few
+    // pixels beside the edge of the area he leaves, it never would. The view may stand there, as the two areas are one to walk
+    // through. It is put back once the screen is dark.
+
+    /// <summary>How far the view is from where the console has it: in the area Link stands in, at the edge he leaves it by.</summary>
+    private static (int Dx, int Dy) ToInside(int way, bool isSmall)
+    {
+        int area = AreaOfCell(overworld_area_index & 0x40, (link_y_coord >> 9 & 7) * 8 + (link_x_coord >> 9 & 7)), size = AreaSize(area);
+        // (a maze puts Link and the view one area back as he leaves, off the map from its first column: then an area is where he is)
+        int left = isSmall ? link_x_coord & ~511 : AreaX(area), top = isSmall ? link_y_coord & ~511 : AreaY(area);
+        if (isSmall) size = 512;
+        int right = left + size - 0x100, bottom = top + size - 0xe2;
+        return ((way == 2 ? left : way == 3 ? right : Math.Clamp((int)BG2HOFS_copy2, left, right)) - BG2HOFS_copy2,
+            (way == 0 ? top : way == 1 ? bottom : Math.Clamp((int)BG2VOFS_copy2, top, bottom)) - BG2VOFS_copy2);
+    }
+
+    /// <summary>A transition begins: where the map goes on loading from, as with the view inside Link's area.</summary>
+    public static void LoadFromInside(int way)
+    {
+        if (!Active || !ParallelWorlds.On)
+            return;
+        var far = ToInside(way, overworld_area_is_big == 0);
+        if (far == (0, 0))
+            return;
+        int area = overworld_area_index;
+        map16_load_src_off = (ushort)((BG2VOFS_copy2 + far.Dy - AreaY(area) >> 4) * 0x80 + (BG2HOFS_copy2 + far.Dx - AreaX(area) >> 4) * 2);
+        map16_load_var2 = (ushort)(((map16_load_src_off - 0x400) & 0xf80) >> 7);
+        map16_load_dst_off = (ushort)(((map16_load_src_off - 0x10) & 0x3e) >> 1);
+    }
+
+    /// <summary>The transition's fade is over, Link still in the area he leaves: the view inside it.</summary>
+    public static void ViewInside()
+    {
+        if (!Enabled || !ParallelWorlds.On || GameHost.InModWorld != null || player_is_indoors != 0 || overworld_area_index >= 0x80 || overworld_screen_index >= 0x80)
+            return;
+        var (dx, dy) = ToInside(overworld_screen_transition, overworld_area_is_big_backup == 0);
+        MoveCamera(dx, dy);
+        camera_x_coord_scroll_low = (ushort)(camera_x_coord_scroll_low + dx);
+        camera_x_coord_scroll_hi = (ushort)(camera_x_coord_scroll_hi + dx);
+        camera_y_coord_scroll_low = (ushort)(camera_y_coord_scroll_low + dy);
+        camera_y_coord_scroll_hi = (ushort)(camera_y_coord_scroll_hi + dy);
+    }
+
+    /// <summary>The ground at (<paramref name="wx"/>, <paramref name="y"/>), past Link's area, is the C's to read.</summary>
+    private static bool IsLeftToTheTransition(int area, int wx, int y)
+    {
+        int cx = wx >> 9, cy = y >> 9;
+        if ((uint)cx >= kCells || (uint)cy >= kCells)
+            return false;
+        if (!LooksAlike(area, AreaOfCell(area & 0x40, cy * 8 + cx)))
+            return true;
+        int lx = link_x_coord >> 9, ly = link_y_coord >> 9;
+        if (Math.Abs(wx - link_x_coord - 8) > kCarried || Math.Abs(y - link_y_coord - 12) > kCarried || (cx != lx) == (cy != ly))
+            return false;
+        return IsShut(cx - lx, cy - ly);
+    }
+
+    /// <summary>Link cannot walk from where he is as far into the cell beside his as the C's transition would take him.</summary>
+    private static bool IsShut(int dx, int dy)
+    {
+        int left = link_x_coord, top = link_y_coord + 8;
+        for (int i = 4; i < kCarried; i += 8)
+        {
+            int x = dx > 0 ? (left | 511) + 1 + i : (left & ~511) - 1 - i, y = dy > 0 ? (link_y_coord | 511) + 1 + i : (link_y_coord & ~511) - 1 - i;
+            bool shut = dx != 0 ? Stops(x, top) || Stops(x, top + 7) || Stops(x, top + 15)
+                                : Stops(left, y) || Stops(left + 7, y) || Stops(left + 15, y);
+            if (shut)
+                return true;
+        }
+        return false;
+
+        static bool Stops(int x, int y)
+        {
+            if (!TryRead(x, y, out ushort m16))
+                return false;
+            int tile = Assets.GetAssetU16(Assets.kMap16ToMap8_idx, m16 * 4 | (y & 8) >> 2 | x >> 3 & 1);
+            return LinkMoving.KindOf(Assets.GetAssetU8(Assets.kMap8DataToTileAttr_idx, tile & 0x1ff), false) is not (LinkMoving.Kind.Floor or LinkMoving.Kind.Slope or LinkMoving.Kind.Water);
+        }
     }
 
     /// <summary>
@@ -957,7 +1055,7 @@ public static class OpenWorld
     private static int WoodsBlendAt(int wx, int wy)
     {
         const int kWoods = 1024;
-        if (s_world != 0x40 || s_banks[0] == null || s_banks[2] == null)
+        if (s_world != 0x40 || s_banks[0] == null || s_banks[2] == null || ParallelWorlds.On)
             return 0;
         int d = Math.Max(wx, wy) - kWoods;
         d = d >= 0 ? d : -d - 1;
@@ -966,7 +1064,7 @@ public static class OpenWorld
 
     /// <summary>A tree's tilemap entry for a world place: in the Skull Woods with the palette the trees have there.</summary>
     public static int TreeEntry(int entry, int wx, int wy) =>
-        s_world == 0x40 && wx < 1024 && wy < 1024 && (entry >> 10 & 7) == kDarkWorldRow ? entry & ~0x1c00 | kSkullWoodsRow << 10 : entry;
+        s_world == 0x40 && !ParallelWorlds.On && wx < 1024 && wy < 1024 && (entry >> 10 & 7) == kDarkWorldRow ? entry & ~0x1c00 | kSkullWoodsRow << 10 : entry;
 
     // The Skull Woods' trees and those around them: the same pictures in two palettes.
     private static void FindWoodsTiles()
@@ -1036,7 +1134,7 @@ public static class OpenWorld
         ppu.extBankBlend = on ? s_bankBlend : null;
         // The pyramid's area shows its sky where its map has nothing, its neighbours the ground's color. The game does one
         // of the two for the whole picture, by the area Link is in: the other one here.
-        ppu.extBankGround = on && s_liveArea == kPyramid
+        ppu.extBankGround = on && s_liveArea == kPyramid && !ParallelWorlds.On
             ? GameHost.World.GroundColor(VersionTables.Word("kSetFixedCol_Dark", 0x2A32)) : -1;
         ppu.extSkyBank = null;   // (in the game's own world a river shows there instead: OwBorders.ShowSky)
         if (on && OwLayout.Custom && s_liveArea != kPyramid && LooksAlike(s_liveArea, kPyramid) && (byte)overlay_index == 0x96)
@@ -1097,8 +1195,12 @@ public static class OpenWorld
         if (!Active)
             return false;
         int area = overworld_area_index, to = AreaOfCell(area & 0x40, pushedCell & 0x3f);
-        bool open = to == area || LooksAlike(area, to);   // never a transition into the area Link is in
-        return open;
+        if (to == area)
+            return true;   // never a transition into the area Link is in
+        if (!LooksAlike(area, to))
+            return false;
+        int cell = (link_y_coord >> 9) * 8 + (link_x_coord >> 9), step = pushedCell - cell;
+        return !ParallelWorlds.On || !IsShut(step is 1 or -1 ? step : 0, step is 8 or -8 ? step / 8 : 0);
     }
 
     /// <summary>
@@ -1125,20 +1227,26 @@ public static class OpenWorld
             sound_effect_ambient = 0x80;
         g_ram[0x8A] = (byte)to;    // BYTE(overworld_screen_index)
         g_ram[0x40A] = (byte)to;   // BYTE(overworld_area_index)
+        // The woods are entered and left by the C's other transition (the picture breaks up), which has rules of its own for the music.
+        bool byWoods = (oldScreen & 0x3f) == 0 || (to & 0x3f) == 0;
         if (Overworld.MusicByRules)   // (a version with no song list, or a mod that chooses by the place)
         {
             Overworld.OverworldTransition_SongByRules(oldScreen, (byte)to);
-            s_musicIn = music_control == 0xf1 ? 48 : s_musicIn;
+            if (byWoods)
+                Overworld.MosaicTransition_FadeSongByRules(always: true);
+            if (byWoods || music_control == 0xf1)
+                (s_musicIn, s_songByWoods) = (kSongLeaves, byWoods);
         }
-        else if (!GameHost.IsBunnyWorld(savegame_is_darkworld != 0) || GameHost.StoryAnswer(GameHost.kStoryMoonPearl, link_item_moon_pearl != 0))
+        else
         {
             byte music = Get_overworld_music(to);
-            if ((music & 0xf0) == 0)
+            bool hears = !GameHost.IsBunnyWorld(savegame_is_darkworld != 0) || GameHost.StoryAnswer(GameHost.kStoryMoonPearl, link_item_moon_pearl != 0);
+            if (hears && (music & 0xf0) == 0)
                 sound_effect_ambient = 5;
-            if (!Audio.ZeldaIsPlayingMusicTrack((byte)(music & 0xf)))
+            if ((hears || byWoods) && !Audio.ZeldaIsPlayingMusicTrack((byte)(music & 0xf)))
             {
                 music_control = 0xf1;
-                s_musicIn = 48;
+                s_musicIn = kSongLeaves;
             }
         }
         Overworld.Overworld_LoadGFXAndScreenSize();
@@ -1176,7 +1284,7 @@ public static class OpenWorld
         s_dirty[to & 0x3f] = false;
         num_memorized_tiles = 0;
         OwOverlay.OnSwitchArea(from, to);
-        if (from == OwBorders.kPyramid)
+        if (from == OwBorders.kPyramid && !ParallelWorlds.On)
             OwOverlay.ShowSky(false);
 
         // The sprites' tiles (LoadNewSpriteGFXSet, then Graphics_IncrementalVRAMUpload's 16 parts at once)
@@ -1200,21 +1308,34 @@ public static class OpenWorld
         Tagalong.Follower_Disable();
     }
 
+    private const int kSongLeaves = 48;   // the frames the song of the area left fades out for
+
     private static void TickMusic()
     {
         if (s_musicIn < 0 || --s_musicIn > 0)
             return;
         s_musicIn = -1;
+        byte before = music_control;
         if (Overworld.MusicByRules)   // (a version with no song list, or a mod that chooses by the place)
         {
-            if (music_unk1 == 0xf1)
-                music_control = Overworld.OverworldSongByRules();
-            return;
+            if (s_songByWoods)
+            {
+                last_music_control = music_unk1;   // (as Module09_FadeBackInFromMosaic)
+                Overworld.MosaicTransition_SongByRules();
+            }
+            else if (music_unk1 == 0xf1)
+                music_control = Overworld.SongAfterEdge();
         }
-        byte m = Get_overworld_music((byte)overworld_screen_index);
-        sound_effect_ambient = (byte)(m >> 4);
-        if (music_unk1 == 0xf1)
-            music_control = (byte)(m & 0xf);
+        else
+        {
+            byte m = Get_overworld_music((byte)overworld_screen_index);
+            sound_effect_ambient = (byte)(m >> 4);
+            if (music_unk1 == 0xf1)
+                music_control = (byte)(m & 0xf);
+        }
+        // no change of picture hides its first notes: it comes up from silence, as the other one left
+        if (music_unk1 == 0xf1 && music_control != before && music_control is not 0 and < 0xf0)
+            AudioMix.RaiseSong(music_control);
     }
 
     // An area left with its changes (cut bushes...) gets its fresh map back once the view no longer shows it, as the

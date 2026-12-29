@@ -30,6 +30,51 @@ public static class AudioMix
         return (side & 0x80) != 0 ? 10 + away : (side & 0x40) != 0 ? 10 - away : 10;
     }
 
+    // ---- a song that comes up from silence (the open world, where no change of picture hides its first notes)
+
+    /// <summary>The music's level at its full volume.</summary>
+    public const int FullLevel = 4096;
+    private const int kRise = 32000 * 3 / 2;   // a second and a half, in samples of the sound chip
+    private static int s_rise;                 // the samples left before the music is at its full volume
+    private static byte s_raised;              // the song to come up so as it starts (0: none)
+
+    /// <summary>That song, asked for now, comes up from silence as it starts.</summary>
+    public static void RaiseSong(byte song) => s_raised = song;
+
+    /// <summary>The game's music is sent a command: a song starts, at its full volume unless it was to come up.</summary>
+    internal static void OnMusicControl(byte control)
+    {
+        if (control >= 0xf0)
+            return;
+        s_rise = control == s_raised && GameHost.PortAdditions ? kRise : 0;
+        s_raised = 0;
+    }
+
+    /// <summary>A moment of the game was put back: its music as it was.</summary>
+    internal static void OnStateLoaded() => (s_rise, s_raised) = (0, 0);
+
+    /// <summary>The music's level now (0-<see cref="FullLevel"/>).</summary>
+    internal static int MusicLevel => s_rise == 0 ? FullLevel : (int)((long)(kRise - s_rise) * FullLevel / kRise);
+
+    /// <summary>The music files of one picture (stereo) as they come up: from level <paramref name="from"/> to the level now.</summary>
+    internal static void Rise(short[] music, int samples, int from)
+    {
+        int to = MusicLevel;
+        for (int i = 0; i < samples; i++)
+        {
+            int level = from + (to - from) * i / samples;
+            music[i * 2] = (short)(music[i * 2] * level / FullLevel);
+            music[i * 2 + 1] = (short)(music[i * 2 + 1] * level / FullLevel);
+        }
+    }
+
+    /// <summary>That many samples of the sound chip went by.</summary>
+    internal static void Played(int samples)
+    {
+        if (s_rise > 0)
+            s_rise = System.Math.Max(0, s_rise - samples);
+    }
+
     public static byte MuteMask(byte sfxVoices)
     {
         if (GameOff) return 0xff;

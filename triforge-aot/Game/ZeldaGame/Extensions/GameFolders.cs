@@ -34,11 +34,12 @@ public static class GameFolders
     /// <summary>The debug profile is played (a mod maker's run, not the launcher's).</summary>
     public static bool IsDebugProfile { get; private set; }
 
-    /// <summary>Optional per-game suffix isolating saves inside a profile ("-zelda1", "-zelda1-remake", "-zelda2", or "").</summary>
-    public static string SavesSuffix { get; set; } = "";
+    /// <summary>The profile's saves: sram.dat, the save states, the game files' options and achievements, the mods' data
+    /// (a hack's in a folder of its own there: <see cref="CodeRevision.OwnSaves"/>).</summary>
+    public static string Saves => Path.Combine(Profile, "saves", OwnSaves ?? GameCode.Revision.OwnSaves ?? "");
 
-    /// <summary>The profile's saves: sram.dat, the save states, the game files' options and achievements, the mods' data.</summary>
-    public static string Saves => Path.Combine(Profile, "saves" + SavesSuffix);
+    /// <summary>Another game's own folder there (The Legend of Zelda, Zelda II, the remake); null: A Link to the Past or a hack of it.</summary>
+    public static string OwnSaves { get; set; }
 
     /// <summary>The profile's mods (the debug profile's: the game's own Mods\).</summary>
     public static string Mods => Path.Combine(IsDebugProfile ? Game : Profile, "Mods");

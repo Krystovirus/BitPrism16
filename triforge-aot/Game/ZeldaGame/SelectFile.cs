@@ -331,7 +331,12 @@ public static partial class SelectFile
 
         Decomp_spr(Ram.g_ram, 0x14000, 0x5f);
         Do3To4High_AtOffset(0x5400, Ram.g_ram, 0x14000);
-        if (JapaneseText.On) { JapaneseText.LoadFileSelectGraphics_Font(); return; }   // Japan 1.0: 00:E557
+        if (JapaneseText.On)
+        {
+            JapaneseText.LoadFileSelectGraphics_Font();   // Japan 1.0: 00:E557
+            ChineseRomUi.AfterFileFont();
+            return;
+        }
 
         TransferFontToVRAM(secondHalf: false);
 
@@ -404,6 +409,8 @@ public static partial class SelectFile
         hud_palette = 0;
         Palette_Load_HUD();
         hud_cur_item = 0;
+        if (ParallelWorlds.On)
+            Hud.NoBottleOnY();   // (0D:EA83)
         misc_sprites_graphics_index = 1;
         main_tile_theme_index = 35;
         aux_tile_theme_index = 81;
@@ -537,6 +544,8 @@ public static partial class SelectFile
             }
         }
 
+        if (ParallelWorlds.On)
+            ParallelWorlds.DrawFileTimes();
         FileSelect_DrawFairy(0x1c, kFaerieY[selectfile_R16]);
         nmi_load_bg_from_vram = 1;
 
@@ -1274,6 +1283,8 @@ public static partial class SelectFile
         BitConverter.TryWriteBytes(sramSlot.AsSpan(slotOff + kSrmOffs_DiedCounter), (ushort)0xffff);
 
         Array.Copy(kSramInit, 0, sramSlot, slotOff + 0x340, 60);
+        if (ParallelWorlds.On)
+            ParallelWorlds.NewFile(sramSlot, slotOff);
         GameHost.Story.NewFileMade(sramSlot, slotOff);   // port: a new file's start (the editor's database, mods)
         Intro_FixCksum(sramSlot, slotOff);
         ZeldaRtl.ZeldaWriteSram();

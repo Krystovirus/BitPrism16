@@ -225,6 +225,9 @@ public static partial class Sprite
         if ((((k ^ frame_counter) & 7) | countdown_for_blink | link_disable_sprite_damage) != 0)
             return;
 
+        // (port, wide view: the whole place, as for the bars of fire)
+        if (Oam.WideView && (uint)(link_x_coord - BG2HOFS_copy2 - (short)x + 12) >= 24)
+            return;
         if ((byte)(link_x_coord - BG2HOFS_copy2 - x + 12) < 24 &&
             (byte)(link_y_coord - BG2VOFS_copy2 - y + 22) < 28)
         {
@@ -332,7 +335,10 @@ public static partial class Sprite
     {  // 89b627
         int j;
         if ((j = garnish_countdown[k]) == 0x1e && (j = (submodule_index | flag_unk1)) == 0)
+        {
+            DungBigRoom.FloorFalls(Garnish_GetX(k), (ushort)(Garnish_GetY(k) - 16) + 1);   // port: a mod's big room: to be mended
             Dungeon.Dungeon_UpdateTileMapWithCommonTile(Garnish_GetX(k), (ushort)(Garnish_GetY(k) - 16), 4);
+        }
         j >>= 3;
         ushort x = (ushort)(Garnish_GetX(k) + kCrumbleTile_XY[j] - BG2HOFS_copy2);
         ushort y = (ushort)(Garnish_GetY(k) + kCrumbleTile_XY[j] - BG2VOFS_copy2);

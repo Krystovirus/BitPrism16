@@ -75,6 +75,7 @@ public static partial class Dungeon
         RoomTag_GanonDoor,
         RoomTag_TorchPuzzleChest,
         RoomTag_RekillableBoss,
+        RoomTag_HiddenByMod,   // port: 0x40 (kTagHidesChests)
     };
 
     // WORD(dung_bg2_attr_table[p])
@@ -233,7 +234,7 @@ public static partial class Dungeon
             i += 2;
             if (i == dung_index_of_torches_start)
                 break;
-            if (Get_dung_replacement_tile_state(i >> 1) == 5)
+            if (ObjectSlots.State(i >> 1) == 5)
             {
                 v = related_to_trapdoors_somehow;
                 if (v != 0xffff)
@@ -279,10 +280,7 @@ public static partial class Dungeon
 
     public static void RoomTag_TorchPuzzleDoor(int k)
     {
-        int j = 0;
-        for (int i = 0; i < 16; i++)
-            if ((Get_dung_object_tilemap_pos(i) & 0x8000) != 0)
-                j++;
+        int j = ObjectSlots.BurningTorches();
         int down = (j < 4) ? 1 : 0;
         if (down != dung_flag_trapdoors_down)
         {
@@ -368,6 +366,11 @@ public static partial class Dungeon
     {
         if ((dung_savegame_state_bits & 0x8000) == 0)
             return;
+        if (ParallelWorlds.On && ParallelWorlds.PrizeByMessage())
+        {
+            Set_dung_hdr_tag(k, 0);
+            return;
+        }
         if (PrizeHere() && !PrizeTaken())
         {
             byte_7E04C2 = 128;
@@ -435,15 +438,22 @@ public static partial class Dungeon
 
     public static void RoomTag_OperateChestReveal(int k)
     {
+        bool byMod = Get_dung_hdr_tag(k) == kTagHidesChests;
         Set_dung_hdr_tag(k, 0);
         vram_upload_offset = 0;
         overworld_map_state_word = 0;
         ushort attr = 0x5858;
+        if (byMod) Set_vram_upload_data(0, 0xffff);
         do
         {
             int pos = (Get_dung_chest_locations(overworld_map_state_word >> 1) >> 1) & 0x1fff;
 
             attr = ChestAttr(overworld_map_state_word >> 1);   // port: more than 6 chests in a mod's room
+            if (byMod && (pos == 0 || Get_dung_bg2_attr_table(pos) == (byte)attr))
+            {   // port: not hidden (a big one), or open already
+                overworld_map_state_word += 2;
+                continue;
+            }
             SetDungAttrWord(pos + XY(0, 0), attr);
             SetDungAttrWord(pos + XY(0, 1), attr);
             attr += 0x101;
@@ -484,10 +494,7 @@ public static partial class Dungeon
 
     public static void RoomTag_TorchPuzzleChest(int k)
     {
-        int j = 0;
-        for (int i = 0; i < 16; i++)
-            if ((Get_dung_object_tilemap_pos(i) & 0x8000) != 0)
-                j++;
+        int j = ObjectSlots.BurningTorches();
         if (j >= 4)
             RoomTag_OperateChestReveal(k);
     }
@@ -574,9 +581,7 @@ public static partial class Dungeon
     {
         if (dung_flag_statechange_waterpuzzle == 0)
         {
-            int count = 0;
-            for (int i = 0; i < 16; i++)
-                count += (Get_dung_object_tilemap_pos(i) & 0x8000) != 0 ? 1 : 0;
+            int count = ObjectSlots.BurningTorches();
             if (count < 4)
                 return;
         }
@@ -908,14 +913,15 @@ public static partial class Dungeon
     {
         if ((frame_counter & 3) == 0 && flag_custom_spell_anim_active == 0)
         {
-            for (int i = 0; i != 16; i++)
+            for (int i = 0; i != ObjectSlots.End; i++)
             {
                 if (Get_dung_torch_timers(i) != 0)
                 {
                     Set_dung_torch_timers(i, (byte)(Get_dung_torch_timers(i) - 1));
                     if (Get_dung_torch_timers(i) == 0)
                     {
-                        byte_7E0333 = (byte)(0xc0 + i);
+                        byte_7E0333 = (byte)(0xc0 + (i & 15));
+                        ObjectSlots.AimAtTorch(i);
                         Dungeon_ExtinguishTorch();
                     }
                 }
@@ -1014,6 +1020,15 @@ public static partial class Dungeon
 
         int pos2 = ((link_y_coord + (sbyte)player_oam_y_offset) & 0x1f8) << 3;
         pos2 |= ((link_x_coord + (sbyte)player_oam_x_offset) & 0x1f8) >> 3;
+        Slash(pos2, true);
+    }
+
+    /// <summary>
+    /// The rest of the above, apart for the weapons of mods: what a blade does at these four 8-pixel tiles of the room, from
+    /// <paramref name="pos2"/> to the right and down: a curtain, or a door that is cut, opens.
+    /// </summary>
+    internal static void Slash(int pos2, bool bySword = false)
+    {
         byte attr = 0, y = 0;
 
         bool is_6c_fx(byte yv, int x)
@@ -1047,7 +1062,7 @@ public static partial class Dungeon
             byte door_type = (byte)Get_door_type_and_slot(k);
             if (door_type != kDoorType_Slashable)
             {
-                if (GameCode.Has(CodeDifference.SlashAnyDoor))
+                if (bySword && GameCode.Has(CodeDifference.SlashAnyDoor))
                     SlashUncuttableDoor();
                 return;
             }

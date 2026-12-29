@@ -106,13 +106,14 @@ public static partial class Dungeon
         dung_unk5 = 0;
         dung_cur_door_idx = 0;
 
+        ObjectSlots.Clear();   // port: a mod's room's objects past the 16th
         for (int i = 0; i < 16; i++)
         {
             Set_dung_door_tilemap_address(i, 0);
             Set_door_type_and_slot(i, 0);
             Set_dung_door_direction(i, 0);
             Set_dung_torch_timers(i, 0);
-            Set_dung_replacement_tile_state(i, 0);
+            ObjectSlots.SetState(i, 0);
             Set_dung_object_pos_in_objdata(i, 0);
             Set_dung_object_tilemap_pos(i, 0);
         }
@@ -347,8 +348,9 @@ public static partial class Dungeon
     public static void DrawObjects_PushableBlock(ushort dsto_x2, ushort slot)
     {
         int x = dung_misc_objs_index >> 1;
+        if (!ObjectSlots.Take(x)) return;   // port
         dung_misc_objs_index += 2;
-        Set_dung_replacement_tile_state(x, 0);
+        ObjectSlots.SetState(x, 0);
         Set_dung_object_pos_in_objdata(x, slot);
         Set_dung_object_tilemap_pos(x, dsto_x2);
         int dstIdx = (dsto_x2 >> 1) & 0x1fff;
@@ -362,6 +364,7 @@ public static partial class Dungeon
     public static void DrawObjects_LightableTorch(ushort dsto_x2, int slot)
     {
         int x = dung_index_of_torches >> 1;
+        if (!ObjectSlots.Take(x)) return;   // port
         dung_index_of_torches += 2;
         Set_dung_object_tilemap_pos(x, dsto_x2);
         Set_dung_object_pos_in_objdata(x, (ushort)slot);
@@ -431,6 +434,12 @@ public static partial class Dungeon
         palette_sp0l = dpi.pal1;
         palette_sp5l = dpi.pal2;
         palette_sp6l = dpi.pal3;
+        if (VersionTables.Bytes("kRoomSpritePalettes", null) is { } own && hdrIdx * 3 + 2 < own.Length)
+        {   // port: a hack whose rooms each name their sprites' colours (Parallel Worlds), not by the header's palette
+            palette_sp0l = own[hdrIdx * 3];
+            palette_sp5l = own[hdrIdx * 3 + 1];
+            palette_sp6l = own[hdrIdx * 3 + 2];
+        }
         if (GameHost.Enemies.PalettesFrom(hdrIdx) is int sp and >= 0 && sp < kDungPalinfos.Length)
         {   // port: a mod's room whose sprites take another palette's colors (a boss moved: its own room's)
             palette_sp0l = kDungPalinfos[sp].pal1;
@@ -442,6 +451,8 @@ public static partial class Dungeon
         dung_hdr_collision_2 = h4;
         Set_dung_hdr_tag(0, h5);
         Set_dung_hdr_tag(1, h6);
+        if ((h5 == 0 || h6 == 0) && GameHost.World.HidesChests(hdrIdx))   // port: until a mod shows them
+            Set_dung_hdr_tag(h6 == 0 ? 1 : 0, kTagHidesChests);
         dung_hdr_hole_teleporter_plane = (byte)(h7 & 3);
         Set_dung_hdr_staircase_plane(0, (byte)((h7 >> 2) & 3));
         Set_dung_hdr_staircase_plane(1, (byte)((h7 >> 4) & 3));
@@ -2241,9 +2252,9 @@ public static partial class Dungeon
 
                 int h = -1;
                 byte ht0 = Get_dung_hdr_tag(0), ht1 = Get_dung_hdr_tag(1);
-                if (ht0 == 0x27 || ht0 == 0x3c || ht0 == 0x3e || (ht0 >= 0x29 && ht0 < 0x33))
+                if (ht0 == 0x27 || ht0 == 0x3c || ht0 == 0x3e || ht0 == kTagHidesChests || (ht0 >= 0x29 && ht0 < 0x33))
                     h = 0;
-                else if (ht1 == 0x27 || ht1 == 0x3c || ht1 == 0x3e || (ht1 >= 0x29 && ht1 < 0x33))
+                else if (ht1 == 0x27 || ht1 == 0x3c || ht1 == 0x3e || ht1 == kTagHidesChests || (ht1 >= 0x29 && ht1 < 0x33))
                     h = 1;
 
                 Set_dung_chest_locations(i, (ushort)(2 * (dsto | (dung_line_ptrs_row0 != 0x4000 ? 0 : 0x1000))));

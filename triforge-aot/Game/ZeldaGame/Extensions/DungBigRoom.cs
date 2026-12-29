@@ -39,7 +39,7 @@ namespace Triforge.ZeldaGame;
 ///   falls: when the next room is loaded, <see cref="BeforeLoadRoom"/>).
 /// Nothing here runs without a mod's big room: every hook returns at once (no state, no WRAM change).
 /// </summary>
-public static class DungBigRoom
+public static partial class DungBigRoom
 {
     // Every part of every big room -> (top left, width, height).
     private static readonly Dictionary<int, (int head, int w, int h)> s_defs = new();
@@ -285,6 +285,7 @@ public static class DungBigRoom
         int room = FocusPart();
         if (room != s_cur)
             Swap(room);
+        FollowRules();
     }
 
     /// <summary>
@@ -382,13 +383,14 @@ public static class DungBigRoom
             byte packets = nmi_copy_packets_flag, nmi = nmi_subroutine_index, bgload = nmi_load_bg_from_vram;
             Swap(r, false);
             if ((frame_counter & 3) == 0 && flag_custom_spell_anim_active == 0)
-                for (int i = 0; i != 16; i++)
+                for (int i = 0; i != ObjectSlots.End; i++)
                     if (Get_dung_torch_timers(i) != 0)
                     {
                         Set_dung_torch_timers(i, (byte)(Get_dung_torch_timers(i) - 1));
                         if (Get_dung_torch_timers(i) == 0)
                         {
-                            byte_7E0333 = (byte)(0xc0 + i);
+                            byte_7E0333 = (byte)(0xc0 + (i & 15));
+                            ObjectSlots.AimAtTorch(i);
                             Dungeon.Dungeon_ExtinguishTorch();
                         }
                     }
@@ -411,6 +413,7 @@ public static class DungBigRoom
     private static void Activate(int head, int w, int h)
     {
         s_active = true;
+        ClearMods();
         s_head = head;
         s_w = w;
         s_h = h;
@@ -691,6 +694,7 @@ public static class DungBigRoom
         s_travelHi = Array.Empty<int[]>();
         s_chests = Array.Empty<List<ushort>>();
         s_uploadPending = false;
+        ClearMods();
     }
 
     // ---- The game's checks in a big room ----
@@ -852,10 +856,11 @@ public static class DungBigRoom
             ushort trap = (ushort)(BitConverter.ToUInt16(a, 0x468) ^ 1);
             a[0x466] = (byte)trap;
             a[0x467] = (byte)(trap >> 8);
-            Set_dung_replacement_tile_state(y, 4);
+            ObjectSlots.SetState(y, 4);
         }
         else
-            Set_dung_replacement_tile_state(y, 0xffff);
+            ObjectSlots.SetState(y, 0xffff);
+        BlockRests(y, room, p);
         // Dungeon_Store2x2(p, 0x922, 0x932, 0x923, 0x933, 0x27) into that part's tables (its picture is drawn
         // from them).
         ushort[] t = { 0x922, 0x932, 0x923, 0x933 };
@@ -907,11 +912,12 @@ public static class DungBigRoom
 
     // A sprite's own part: its number, the doors opened and state bits of its flags, its keys' and items' count.
     private static readonly (int adr, int len)[] kSpriteOwn = { (0x400, 4), (0xB9B, 1) };
-    // The part a thing is in: which layers its tiles collide on, the order its picture is sorted in; for a sprite the
-    // switch or lever it works (a statue, a lever), for the block of Somaria its switch and its platforms' places.
-    private static readonly (int adr, int len)[] kSpritePlace = { (0x46C, 1), (0xFB3, 1), (0x642, 1) };
-    private static readonly (int adr, int len)[] kShotPlace = { (0x46C, 1), (0xFB3, 1) };
-    private static readonly (int adr, int len)[] kBlockPlace = { (0x46C, 1), (0xFB3, 1), (0x646, 1), (0x3F4, 1) };
+    // The part a thing is in: which layers its tiles collide on; for a sprite the switch or lever it works (a statue, a
+    // lever), for the block of Somaria its switch and its platforms' places. (Not the order of the pictures, sort_sprites_setting:
+    // the two orders share the places of the console's list, so all that is drawn goes by the current part's.)
+    private static readonly (int adr, int len)[] kSpritePlace = { (0x46C, 1), (0x642, 1) };
+    private static readonly (int adr, int len)[] kShotPlace = { (0x46C, 1) };
+    private static readonly (int adr, int len)[] kBlockPlace = { (0x46C, 1), (0x646, 1), (0x3F4, 1) };
     private static (int adr, int len)[] Places(int kind) => kind == 0 ? kSpritePlace : kind == 1 ? kShotPlace : kBlockPlace;
 
     // The sprite running (-1: none, or none that has a part of its own) and its part (an overlord's too, -1: none); the parts
@@ -1210,7 +1216,11 @@ public static class DungBigRoom
     /// </summary>
     public static bool Asleep(int k)
     {
-        if (!s_active || !kBossPart[sprite_type[k]] || ExtSpriteSlots.IsMods(k) || s_visited.Length != s_ram.Length)
+        if (!s_active)
+            return false;
+        if ((s_sleeping.Count != 0 || s_rules.Count != 0) && sprite_state[k] == 9 && HomeOf(k) is >= 0 and int of && PartSleeps(of))
+            return true;   // (by the mod's wish, any sprite)
+        if (!kBossPart[sprite_type[k]] || ExtSpriteSlots.IsMods(k) || s_visited.Length != s_ram.Length)
             return false;
         int home = HomeOf(k);
         return home >= 0 && !s_visited[PartIndex(home)];
@@ -1219,7 +1229,7 @@ public static class DungBigRoom
     /// <summary>What a mod ends does not wait: its end is played at once.</summary>
     public static void Wake(int k)
     {
-        if (Asleep(k))
+        if (Asleep(k) && kBossPart[sprite_type[k]])
             s_visited[PartIndex(HomeOf(k))] = true;
     }
 
@@ -1250,7 +1260,7 @@ public static class DungBigRoom
 
     // Sprite_CheckIfScreenIsClear's test
     private static bool OnScreen(int k) =>
-        (ushort)(Sprite.Sprite_GetX(k) - BG2HOFS_copy2) < 256 && (ushort)(Sprite.Sprite_GetY(k) - BG2VOFS_copy2) < 256;
+        (ushort)(Sprite.Sprite_GetX(k) - FarObjects.ViewX) < 256 && (ushort)(Sprite.Sprite_GetY(k) - FarObjects.ViewY) < 256;
 
     private static int RoomOf(int k)
     {
@@ -1478,8 +1488,8 @@ public static class DungBigRoom
 
     // ---- Save states (Modding/ModStates.cs) ----
 
-    // -5: the overlords that wait; -4: kPartRam's last ranges, the sprites born from a part's, the overlords' parts and the parts visited; -3: the parts' DoorSlots; -2 before
-    private const int kStateVersion = -5;
+    // -6: what DungBigRoom.Mods.cs keeps; -5: the overlords that wait; -4: kPartRam's last ranges, the sprites born from a part's, the overlords' parts and the parts visited; -3: the parts' DoorSlots; -2 before
+    private const int kStateVersion = -6;
 
     public static byte[] SaveState()
     {
@@ -1510,6 +1520,7 @@ public static class DungBigRoom
         wr.Write(s_waiting.Count);
         foreach (var w in s_waiting)
             foreach (int v in w) wr.Write(v);
+        SaveMods(wr);
         return o.ToArray();
     }
 
@@ -1526,6 +1537,7 @@ public static class DungBigRoom
         Array.Fill(s_overlordRoom, -1);
         s_waiting.Clear();
         s_visited = Array.Empty<bool>();
+        ClearMods();
         if (a == null || a.Length < 12)
             return;
         var rd = new System.IO.BinaryReader(new System.IO.MemoryStream(a));
@@ -1589,6 +1601,8 @@ public static class DungBigRoom
                 for (int i = 0; i < w.Length; i++) w[i] = rd.ReadInt32();
                 s_waiting.Add(w);
             }
+        if (first <= -6)
+            LoadMods(rd);
         s_active = true;
         OverlordsRan();
         // The current part's state is WRAM's (loaded with the state); its lists the kept ones.

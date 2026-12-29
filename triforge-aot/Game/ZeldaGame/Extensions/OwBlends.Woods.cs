@@ -156,6 +156,8 @@ public static partial class OwBlends
     /// tufts left out, in pixels of the world.</summary>
     public static IEnumerable<(int X, int Y)> TuftsGoneOnMap(int[] map)
     {
+        if (ParallelWorlds.On)
+            yield break;
         for (int y = kTuftsTop * 16; y < kTuftsBottom * 16; y += 4)
             for (int x = kTuftsLeft * 16; x < kTuftsRight * 16; x += 8)
                 if (Entry(map[y / 16 * 256 + x / 16], y / 8 % 2 * 2 + x / 8 % 2) == Entry(kTufts, 0) && IsTuftGone(x, y))

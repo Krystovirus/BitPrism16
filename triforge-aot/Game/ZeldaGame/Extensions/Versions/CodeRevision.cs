@@ -19,6 +19,14 @@ public sealed class CodeRevision
     /// <summary>Its differences from the C's code.</summary>
     public IReadOnlyCollection<CodeDifference> Differences { get; }
 
+    /// <summary>A hack's own folder in the profile's saves (Triforge.RomData's RomVersion.OwnSaves has the same): its game
+    /// files are another game's, never read as these. Null: the versions of the game share theirs.</summary>
+    public string OwnSaves { get; private init; }
+    /// <summary>A hack: a game of its own, not a version of the original.</summary>
+    public bool IsHack => OwnSaves != null;
+    /// <summary>The game's name (the window's title).</summary>
+    public string Game { get; private init; } = "The Legend of Zelda: A Link to the Past";
+
     private readonly bool[] _has;
 
     private CodeRevision(string name, string label, params CodeDifference[] differences)
@@ -190,8 +198,18 @@ public sealed class CodeRevision
         [CodeDifference.PalFloorNames, CodeDifference.PalLevelLabel, CodeDifference.IntroBackgroundWaitsHalf,
             CodeDifference.IntroSkippedFromItsFourthStep]);
 
+    /// <summary>Parallel Worlds (1.23, by Euclid and SePH), a hack: the USA's code with its own changes.</summary>
+    public static readonly CodeRevision ParallelWorlds = new("pw", "Parallel Worlds",
+        CodeDifference.WideStatusDisplay,
+        CodeDifference.ItemMenuOf24,
+        CodeDifference.ParallelWorldsRules)
+    {
+        OwnSaves = "parallel-worlds",
+        Game = "The Legend of Zelda: Parallel Worlds",
+    };
+
     /// <summary>Every version of the code the game knows.</summary>
-    public static readonly IReadOnlyList<CodeRevision> All = new[] { Usa, Japan10, Japan11, Japan12, Europe, France, Germany, Canada };
+    public static readonly IReadOnlyList<CodeRevision> All = new[] { Usa, Japan10, Japan11, Japan12, Europe, France, Germany, Canada, ParallelWorlds };
 
     /// <summary>The version with that name, or null.</summary>
     public static CodeRevision Find(string name) =>

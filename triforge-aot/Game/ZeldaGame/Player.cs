@@ -214,7 +214,8 @@ public static partial class Player
                     link_player_handler_state == kPlayerState_Ether ||
                     link_player_handler_state == kPlayerState_Quake))
                     goto getout_clear_vel;
-                if (GameHost.StoryAnswer(GameHost.kStoryEquipment, sram_progress_indicator != 0)) { Link_HandleSwordCooldown(); if (link_player_handler_state == 3) goto getout_clear_vel; }
+                if (GameHost.StoryAnswer(GameHost.kStoryEquipment, sram_progress_indicator != 0) || ParallelWorlds.On) { Link_HandleSwordCooldown();   // (07:81CD)
+                    if (link_player_handler_state == 3) goto getout_clear_vel; }
             }
         }
         Link_HandleCape_passive_LiftCheck();
@@ -689,12 +690,12 @@ public static partial class Player
         Set_pushedblocks_y_hi(r14, (byte)(y >> 8));
         Set_pushedblocks_target(r14, 0);
         Set_pushedblocks_subpixel(r14, 0);
-        if (Get_dung_hdr_tag(0) != 38 && Get_dung_replacement_tile_state(idx >> 1) == 0)
+        if (Get_dung_hdr_tag(0) != 38 && ObjectSlots.State(idx >> 1) == 0)
         {
             if (!PushBlock_AttemptToPushTheBlock(0, x, y))
             {
                 Misc.Ancilla_Sfx2_Near(0x22);
-                Set_dung_replacement_tile_state(idx >> 1, 1);
+                ObjectSlots.SetState(idx >> 1, 1);
                 return false;
             }
         }
@@ -1282,7 +1283,9 @@ public static partial class Player
         if (GameHost.StoryAnswer(GameHost.kStoryEquipment, sram_progress_indicator != 0)) { button_mask_b_y |= 0x80; button_b_frames = 9; }
         link_incapacitated_timer = 0;
         bool want_stop = false;
-        if ((Features.enhanced_features0 & Features.kFeatures0_TurnWhileDashing) != 0)
+        if (ParallelWorlds.On && (enhanced_features0 & Features.kFeatures0_TurnWhileDashing) == 0)
+            want_stop = ParallelWorlds.DashStops();
+        else if ((Features.enhanced_features0 & Features.kFeatures0_TurnWhileDashing) != 0)
         {
             if ((joypad1L_last & kJoypadL_A) == 0) { link_countdown_for_dash = 0x11; want_stop = true; }
             else
@@ -1661,7 +1664,7 @@ public static partial class Player
             if (player_is_indoors != 0) { HandleLayerOfDestination(); }
             else
             {
-                if ((byte)overworld_screen_index != 5)
+                if ((byte)overworld_screen_index != (ParallelWorlds.On ? 0x35 : 5))   // (07:94DB)
                 { Overworld.Overworld_GetPitDestination(); main_module_index = 17; submodule_index = 0; subsubmodule_index = 0; }
                 else { Overworld.TakeDamageFromPit(); }
             }
@@ -1889,7 +1892,18 @@ public static partial class Player
             return;
         }
         if (link_incapacitated_timer != 0) Link_HandleRecoilAndTimer(false);
-        else { link_direction = 0; Link_HandleVelocity(); Link_HandleCardinalCollision(); link_player_handler_state = kPlayerState_SpinAttacking; fallhole_var1 = 0; HandleIndoorCameraAndDoors(); }
+        else
+        {
+            link_direction = (byte)(GameHost.Player.SpinPace > 0 ? joypad1H_last & kJoypadH_AnyDir : 0);   // port: a mod lets him walk on
+            byte state = link_player_handler_state;
+            Link_HandleVelocity(); Link_HandleCardinalCollision();
+            if (link_player_handler_state != state && GameHost.Player.SpinPace > 0)
+            {   // port: he walked into a hole, into water, off a ledge: the spin is over
+                SpinWalkedOff();
+                return;
+            }
+            link_player_handler_state = kPlayerState_SpinAttacking; fallhole_var1 = 0; HandleIndoorCameraAndDoors();
+        }
         if (!sign8(--link_delay_timer_spin_attack)) return;
         step_counter_for_spin_attack++;
         if (step_counter_for_spin_attack == 2)
@@ -1926,11 +1940,19 @@ public static partial class Player
     }
 
     private static readonly byte[] kButtonIndexKeys = { 0, Hud.kJoypadL_X, Hud.kJoypadL_L, Hud.kJoypadL_R };
+    /// <summary>Port: the item the button held now uses, Y's (<paramref name="onY"/>) unless one of the extra item buttons (X, L, R) is held.</summary>
+    private static byte ItemUsedNow(byte onY)
+    {
+        int button = (link_item_in_hand | link_position_mode) == 0 && (joypad1H_last & kJoypadH_Y) == 0 ? Hud.GetCurrentItemButtonIndex() : 0;
+        byte there = button != 0 ? Ram.g_ram[Hud.GetCurrentItemButtonPtr(button)] : (byte)0;
+        return there != 0 ? Hud.Hud_LookupInventoryItem(there) : onY;
+    }
+
     public static void Link_HandleYItem()
     {
         if (button_b_frames != 0 && button_b_frames < 9) return;
         byte item = current_item_y;
-        if (link_is_bunny_mirror != 0 && item != 11 && item != 20) return;
+        if (link_is_bunny_mirror != 0 && ItemUsedNow(item) is not (11 or 20)) return;   // port: of the button held (the C looks at Y's only)
         if (is_archer_or_shovel_game != 0 && link_is_bunny_mirror == 0)
         {
             if (is_archer_or_shovel_game == 2)
@@ -1940,6 +1962,7 @@ public static partial class Player
             return;
         }
         byte old_down = joypad1H_last, old_pressed = filtered_joypad_H, old_bottle = link_item_bottle_index;
+        byte slot = hud_cur_item;   // port: the item menu's place of what is used (CodeDifference.ItemMenuOf24)
         if ((link_item_in_hand | link_position_mode) == 0 && (old_down & kJoypadH_Y) == 0)
         {
             // Is any special key held down?
@@ -1951,7 +1974,8 @@ public static partial class Player
                 {
                     if (Ram.g_ram[cur_item_ptr] >= Hud.kHudItem_Bottle1)
                         link_item_bottle_index = (byte)(Ram.g_ram[cur_item_ptr] - Hud.kHudItem_Bottle1 + 1);
-                    item = Hud.Hud_LookupInventoryItem(Ram.g_ram[cur_item_ptr]);
+                    slot = Ram.g_ram[cur_item_ptr];
+                    item = Hud.Hud_LookupInventoryItem(slot);
                     // Pretend it's actually Y that's down
                     joypad1H_last = (byte)(old_down | kJoypadH_Y);
                     filtered_joypad_H = (byte)(old_pressed | ((filtered_joypad_L & kButtonIndexKeys[btn_index]) != 0 ? kJoypadH_Y : 0));
@@ -1980,10 +2004,10 @@ public static partial class Player
             case 4: LinkItem_Hammer(); break;
             case 5: case 6: LinkItem_Rod(); break;
             case 7: LinkItem_Net(); break;
-            case 8: LinkItem_ShovelAndFlute(); break;
+            case 8: if (GameCode.Has(CodeDifference.ItemMenuOf24)) LinkItem_BottleShovelOrFlute(slot); else LinkItem_ShovelAndFlute(); break;
             case 9: LinkItem_Lamp(); break;
             case 10: LinkItem_Powder(); break;
-            case 11: LinkItem_Bottle(); break;
+            case 11: if (GameCode.Has(CodeDifference.ItemMenuOf24)) LinkItem_BottleShovelOrFlute(slot); else LinkItem_Bottle(); break;
             case 12: LinkItem_Book(); break;
             case 13: LinkItem_CaneOfByrna(); break;
             case 14: LinkItem_Hookshot(); break;
@@ -2291,7 +2315,11 @@ public static partial class Player
             // port: a mod's big room: the torch's own part becomes the current room (the powder's place)
             if (DungBigRoom.FocusOnAttr(link_x_coord + kLampTorchX[link_direction_facing >> 1 & 3], link_y_coord + kLampTorchY[link_direction_facing >> 1 & 3],
                                         byte_7E0333, link_is_on_lower_level != 0 ? 0x1000 : 0))
+            {
+                ObjectSlots.AimAtTorch(link_x_coord + kLampTorchX[link_direction_facing >> 1 & 3], link_y_coord + kLampTorchY[link_direction_facing >> 1 & 3],
+                                       byte_7E0333, link_is_on_lower_level != 0 ? 0x1000 : 0);
                 Misc.Dungeon_LightTorch();
+            }
             else
                 byte_7E0333 = 0;
             Ancilla.AncillaAdd_LampFlame(0x2f, 2);
@@ -2333,6 +2361,18 @@ public static partial class Player
         link_item_in_hand = 0; player_handler_timer = 0; button_mask_b_y &= 0xBF;
     }
 
+    /// <summary>CodeDifference.ItemMenuOf24 (0D:EAF9): the bottle in use when it is on Y, else what the flute's place
+    /// holds, or the 16th (7E:F34F: 1 the shovel, more a flute).</summary>
+    private static void LinkItem_BottleShovelOrFlute(byte slot)
+    {
+        if (slot >= Hud.kHudItem_Bottle1 || slot == hud_cur_item && Hud.BottleOnY)
+            LinkItem_Bottle();
+        else if ((slot == Hud.kHudItem_Flute ? link_item_flute : Ram.g_ram[0xF34F]) is var held && held == 1 && slot != Hud.kHudItem_Flute)
+            LinkItem_Shovel();
+        else if (held != 0)
+            LinkItem_Flute();
+    }
+
     public static void LinkItem_ShovelAndFlute()
     {
         if (link_item_flute == 1) LinkItem_Shovel();
@@ -2364,7 +2404,7 @@ public static partial class Player
             {
                 AncillaAdd_ShovelDirt(23, 0); // shovel dirt
                 GameHost.Events.OnGroundDug(link_x_coord + 8, link_y_coord + 20);   // port: mods
-                if (is_archer_or_shovel_game != 0)
+                if (is_archer_or_shovel_game != 0 || ParallelWorlds.On)   // (07:A3B2)
                     DiggingGameGuy_AttemptPrizeSpawn();
                 Misc.Ancilla_Sfx2_Near(18);
             }
@@ -2397,7 +2437,8 @@ public static partial class Player
         } while (--i >= 0);
         if (link_item_flute == 2)
         {
-            if (overworld_screen_index == 0x18 && link_y_coord >= 0x760 && link_y_coord < 0x7e0 && link_x_coord >= 0x1cf && link_x_coord < 0x230)
+            if (ParallelWorlds.On ? ParallelWorlds.AtWeatherVane()
+                : overworld_screen_index == 0x18 && link_y_coord >= 0x760 && link_y_coord < 0x7e0 && link_x_coord >= 0x1cf && link_x_coord < 0x230)
             {
                 submodule_index = 45;
                 Ancilla.AncillaAdd_ExplodingWeatherVane(55, 0);
@@ -2414,7 +2455,7 @@ public static partial class Player
     {
         if ((button_mask_b_y & 0x40) != 0 || is_standing_in_doorway != 0 || !CheckYButtonPress()) return;
         button_mask_b_y &= 0xBF;
-        if (byte_7E02ED != 0) Link_PerformDesertPrayer();
+        if (ParallelWorlds.On ? player_is_indoors != 0 && !ParallelWorlds.BookOnlyBuzzes() : byte_7E02ED != 0) Link_PerformDesertPrayer();
         else Misc.Ancilla_Sfx2_Near(60);
     }
 
@@ -2491,7 +2532,9 @@ public static partial class Player
         if (is_standing_in_doorway == 0 && player_is_indoors == 0 && GameHost.InModWorld is { } mw && mw.UseMirror())   // port: a mod's world's other side
             return;
         if (is_standing_in_doorway != 0 ||
-            cheatWalkThroughWalls == 0 && (enhanced_features0 & Features.kFeatures0_MirrorToDarkworld) == 0 &&
+            ParallelWorlds.On && cheatWalkThroughWalls == 0 && !ParallelWorlds.MirrorWorks() &&
+            (player_is_indoors != 0 || (enhanced_features0 & Features.kFeatures0_MirrorToDarkworld) == 0) ||
+            !ParallelWorlds.On && cheatWalkThroughWalls == 0 && (enhanced_features0 & Features.kFeatures0_MirrorToDarkworld) == 0 &&
             player_is_indoors == 0 && GameHost.InHomeWorld(overworld_screen_index))   // port: inverted, the dark world
         {
             Misc.Ancilla_Sfx2_Near(60);
@@ -3238,6 +3281,7 @@ public static partial class Player
             }
             else if ((Features.enhanced_features0 & Features.kFeatures0_TurnWhileDashing) != 0)
                 Link_CancelDash();
+            if (ParallelWorlds.On && link_player_handler_state == 0x11) link_player_handler_state = link_is_running = 0;   // (07:FF40) stairs end the dash
             if ((link_last_direction_moved_towards & 2) == 0) { link_speed_setting = 2; link_speed_modifier = 1; return; }
         }
         if (link_speed_setting == 2) link_speed_setting = (byte)(link_is_running != 0 ? 16 : 0);
@@ -3261,14 +3305,14 @@ public static partial class Player
         }
         if (dung_hdr_collision == 0 || dung_hdr_collision == 4 || link_is_on_lower_level == 0)
         {
-            if (tiledetect_var2 != 0 && link_num_orthogonal_directions == 0)
+            if ((tiledetect_var2 != 0 || ObjectSlots.Pushed != 0) && link_num_orthogonal_directions == 0)
             {
                 byte_7E02C2 = (byte)tiledetect_var2;
                 if (!sign8(--gravestone_push_timeout)) goto endif_pushblock_y;
-                ushort bits = tiledetect_var2;
-                for (int i = 15; i >= 0; i--, bits <<= 1)
+                ulong bits = tiledetect_var2 | ObjectSlots.Pushed;
+                for (int i = ObjectSlots.End - 1; i >= 0; i--)
                 {
-                    if ((bits & 0x8000) == 0) continue;
+                    if ((bits >> i & 1) == 0) continue;
                     byte idx = FindFreeMovingBlockSlot(i);
                     if (idx == 0xff) continue;
                     R14 = idx;
@@ -3444,14 +3488,14 @@ public static partial class Player
         }
         if (dung_hdr_collision == 0 || dung_hdr_collision == 4 || link_is_on_lower_level == 0)
         {
-            if (tiledetect_var2 != 0 && link_num_orthogonal_directions == 0)
+            if ((tiledetect_var2 != 0 || ObjectSlots.Pushed != 0) && link_num_orthogonal_directions == 0)
             {
                 byte_7E02C2 = (byte)tiledetect_var2;
                 if (!sign8(--gravestone_push_timeout)) goto endif_pushblock_x;
-                ushort bits = tiledetect_var2;
-                for (int i = 15; i >= 0; i--, bits <<= 1)
+                ulong bits = tiledetect_var2 | ObjectSlots.Pushed;
+                for (int i = ObjectSlots.End - 1; i >= 0; i--)
                 {
-                    if ((bits & 0x8000) == 0) continue;
+                    if ((bits >> i & 1) == 0) continue;
                     byte idx = FindFreeMovingBlockSlot(i);
                     if (idx == 0xff) continue;
                     R14 = idx;
@@ -4007,6 +4051,10 @@ public static partial class Player
             }
         }
         byte vel = (byte)(link_speed_modifier + kSpeedMod[r0]);
+        if (GameHost.Player.LinkPace is var pace && pace != 100 && vel < 128)   // port: a mod's effect on him
+            vel = (byte)Math.Clamp(vel * pace / 100, Math.Min((int)vel, 1), Math.Max((int)vel, 64));   // (never past a dash: walls and doors stop no more than that)
+        if (link_player_handler_state == kPlayerState_SpinAttacking && GameHost.Player.SpinPace is var spin and > 0 && vel < 128)   // port
+            vel = (byte)Math.Clamp(vel * spin / 100, 1, Math.Max((int)vel, 64));
         if ((link_direction & 3) != 0) link_actual_vel_x = (byte)((link_direction & 2) != 0 ? -vel : vel);
         if ((link_direction & 0xC) != 0) link_actual_vel_y = (byte)((link_direction & 8) != 0 ? -vel : vel);
         link_actual_vel_z = 0xff; link_z_coord = 0xffff; link_subpixel_z = 0;
@@ -4580,12 +4628,13 @@ public static partial class Player
         if (player_is_indoors != 0)
             dialogue_message_index = Dungeon.Dungeon_GetTeleMsg(dungeon_room_index);
         else
-            dialogue_message_index = (ushort)(GameHost.Story.WorldStep() < 2 ? 0x3A : GameHost.World.SignMessage(overworld_screen_index, Overworld.Overworld_GetSignText(overworld_screen_index)));   // port: a mod may choose
+            dialogue_message_index = (ushort)(GameHost.Story.WorldStep() < 2 && !ParallelWorlds.On ? 0x3A : GameHost.World.SignMessage(overworld_screen_index, Overworld.Overworld_GetSignText(overworld_screen_index)));   // port: a mod may choose
         Misc.Main_ShowTextMessage(); bitfield_for_a_button = 0;
     }
 
     // C: player.c:3795
-    private static readonly byte[] kReceiveItemAlternates = { 255,255,255,255,255,255,255,255,255,255,255,255,68,255,255,255,255,255,53,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,70,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255 };
+    private static byte[] kReceiveItemAlternates => VersionTables.Bytes("kReceiveItemAlternates", kReceiveItemAlternates_Own);
+    private static readonly byte[] kReceiveItemAlternates_Own = { 255,255,255,255,255,255,255,255,255,255,255,255,68,255,255,255,255,255,53,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,70,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255 };
     public static void Link_PerformOpenChest()
     {
         if (ItemReceipts.LeftOn()) item_receipt_method = 0;   // port: a receipt left on does not keep the chests shut
@@ -4879,7 +4928,7 @@ public static partial class Player
     {
         if (player_is_indoors != 0)
         {
-            if (flag_block_link_menu != 0)
+            if (flag_block_link_menu != 0 || ParallelWorlds.On && ParallelWorlds.MirrorRefusedIndoors())   // (07:FDB0)
                 return;
             Dungeon.Mirror_SaveRoomData();
             if (sound_effect_1 != 60 || GameCode.Has(CodeDifference.MirrorBlockErase))
@@ -5153,7 +5202,7 @@ public static partial class Player
         ReadOnlySpan<sbyte> kDiggingGameGuy_X = [0, 19];
 
         beamos_x_hi[1]++;
-        if (link_y_coord >= 0xb18)
+        if (link_y_coord >= 0xb18 && !ParallelWorlds.On)
             return;
         int last = GameHost.World.DigsForPrize;   // port: Game.Rules.World
         bool sure = last >= 0 && beamos_x_hi[1] >= last && beamos_x_hi[0] == 0;
@@ -5162,10 +5211,10 @@ public static partial class Player
         switch (j)
         {
             case 0: case 1: case 2: case 3:
-                item_to_spawn = (GameHost.Items.DigPrizes ?? kDiggingGameGuy_Items)[j];   // port: the game data's own
+                item_to_spawn = (GameHost.Items.DigPrizes ?? VersionTables.Bytes("kDiggingGameGuy_Items", kDiggingGameGuy_Items))[j];   // port: the game data's own
                 break;
             case 4:
-                if (last >= 0 ? !sure : beamos_x_hi[1] < 25 || beamos_x_hi[0] != 0 || (Misc.GetRandomNumber() & 3) != 0)
+                if (ParallelWorlds.On || last >= 0 ? !sure : beamos_x_hi[1] < 25 || beamos_x_hi[0] != 0 || (Misc.GetRandomNumber() & 3) != 0)
                     return;
                 item_to_spawn = beamos_x_hi[0] = 0xeb;
                 if (last >= 0)
@@ -5245,7 +5294,7 @@ public static partial class Player
     {
         link_direction &= 0xF0; button_b_frames = 0; link_spin_attack_step_counter = 0;
         byte health = (byte)(link_health_capacity - 4);
-        bool beam = health < link_health_current && ((link_sword_type + 1) & 0xfe) != 0 && link_sword_type >= 2;
+        bool beam = health < link_health_current && ((link_sword_type + 1) & 0xfe) != 0 && link_sword_type >= (ParallelWorlds.On ? 4 : 2);   // (07:9C8A)
         if (GameHost.Items.SwordBeam(link_sword_type, health < link_health_current, beam))   // port: the game data's own (the editor's database)
         {
             int i = 4;
@@ -5291,7 +5340,7 @@ public static partial class Player
                 if (link_sword_type != 0 && link_sword_type != 1 && link_sword_type != 0xff)
                     Ancilla.AncillaAdd_SwordSwingSparkle(0x26, 4);
                 if (link_sword_type != 0 && link_sword_type != 0xff)
-                    TileDetect.TileDetect_MainHandler((byte)(link_sword_type == 1 ? 1 : 6));
+                    TileDetect.TileDetect_MainHandler((byte)((link_sword_type == 1) != ParallelWorlds.On ? 1 : 6));   // (07:9D4E: the other way round)
             }
             else if (button_b_frames >= 4 && (button_mask_b_y & 1) != 0 && (joypad1H_last & kJoypadH_B) != 0)
             { button_mask_b_y &= 0xFE; HandleSwordSfxAndBeam(); return; }

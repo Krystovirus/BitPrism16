@@ -51,8 +51,9 @@ internal static class HudDigits
     /// <summary>That tile of the HUD is a digit.</summary>
     internal static bool Is(ushort tile) => (tile & 0x3ff) is >= First and < First + 10;
 
-    /// <summary>A digit in a piece's picture, in the lightest and the darkest of the colors the game draws it with.</summary>
-    internal static void Draw(Ppu.ExtImage image, int x, int y, ushort tile, System.ReadOnlySpan<ushort> colors)
+    /// <summary>A digit in a piece's picture, in the lightest and the darkest of the colors the game draws it with;
+    /// <paramref name="filled"/>: the line's color all over its place, not around it only (a digit in a box).</summary>
+    internal static void Draw(Ppu.ExtImage image, int x, int y, ushort tile, System.ReadOnlySpan<ushort> colors, bool filled = false)
     {
         static int Light(int c) => (c & 31) * 2 + (c >> 5 & 31) * 4 + (c >> 10 & 31);
         ushort ink = colors[0], line = colors[0];
@@ -63,7 +64,7 @@ internal static class HudDigits
         }
         var cell = s_cells[(tile & 0x3ff) - First];
         for (int i = 0; i < cell.Length; i++)
-            if (cell[i] != 0)
+            if (cell[i] != 0 || filled)
                 image.Pixels[(y + i / Width) * image.Width + x + i % Width] = (ushort)((cell[i] == 1 ? ink : line) | 0x8000);
     }
 }

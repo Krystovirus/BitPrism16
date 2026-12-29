@@ -1,73 +1,71 @@
-using System;
-using System.IO;
 using System.Text.Json;
-using Triforge.Classic;
+using System.Text.Json.Serialization;
 
 namespace Triforge.Zelda1.IO;
 
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(PlayerProfiles))]
+internal partial class JsonTypeInfos : JsonSerializerContext;
+
+internal interface IInitializable
+{
+    void Initialize();
+}
+
+/// <summary>The three game files, in the profile's saves folder.</summary>
 internal static class SaveFolder
 {
-	public const int MaxProfiles = 3;
+    public const int MaxProfiles = 3;
+    private const string FileName = "zelda1.json";
 
-	private const string FileName = "zelda1.json";
+    [Triforge.Classic.Unkept] private static string? s_folder;
+    [Triforge.Classic.Unkept] private static PlayerProfiles? s_profiles;
 
-	[Unkept]
-	private static string? s_folder;
+    /// <summary>What is played now was played before (the game goes back): nothing is written.</summary>
+    [Triforge.Classic.Unkept] public static bool Quiet;
 
-	[Unkept]
-	private static PlayerProfiles? s_profiles;
+    public static PlayerProfiles Profiles => s_profiles ??= Load();
 
-	[Unkept]
-	public static bool Quiet;
+    /// <summary>A game file was erased: its number, from 1.</summary>
+    [field: Triforge.Classic.Unkept] public static event Action<int>? Erased;
 
-	public static PlayerProfiles Profiles => s_profiles ?? (s_profiles = Load());
+    public static void Erase(int index)
+    {
+        Profiles.Profiles.RemoveAt(index);
+        SaveProfiles();
+        Erased?.Invoke(index + 1);
+    }
 
-	[field: Unkept]
-	public static event Action<int>? Erased;
+    /// <summary>Where they are kept (null: nowhere, a test).</summary>
+    public static void Use(string? folder) => (s_folder, s_profiles) = (folder, null);
 
-	public static void Erase(int index)
-	{
-		Profiles.Profiles.RemoveAt(index);
-		SaveProfiles();
-		SaveFolder.Erased?.Invoke(index + 1);
-	}
+    private static PlayerProfiles Load()
+    {
+        string? path = s_folder == null ? null : Path.Combine(s_folder, FileName);
+        if (path == null || !File.Exists(path))
+            return PlayerProfiles.MakeDefault();
+        try
+        {
+            var read = JsonSerializer.Deserialize(File.ReadAllText(path), JsonTypeInfos.Default.PlayerProfiles) ?? PlayerProfiles.MakeDefault();
+            read.Initialize();
+            return read;
+        }
+        catch (JsonException)
+        {
+            File.Copy(path, path + ".unreadable", true);   // never written over: it may be repaired
+            return PlayerProfiles.MakeDefault();
+        }
+    }
 
-	public static void Use(string? folder)
-	{
-		s_folder = folder;
-		s_profiles = null;
-	}
-
-	private static PlayerProfiles Load()
-	{
-		string text = ((s_folder == null) ? null : Path.Combine(s_folder, "zelda1.json"));
-		if (text == null || !File.Exists(text))
-		{
-			return PlayerProfiles.MakeDefault();
-		}
-		try
-		{
-			PlayerProfiles? obj = JsonSerializer.Deserialize(File.ReadAllText(text), JsonTypeInfos.Default.PlayerProfiles) ?? PlayerProfiles.MakeDefault();
-			obj.Initialize();
-			return obj;
-		}
-		catch (JsonException)
-		{
-			File.Copy(text, text + ".unreadable", true);
-			return PlayerProfiles.MakeDefault();
-		}
-	}
-
-	public static bool SaveProfiles()
-	{
-		if (s_folder == null || Quiet)
-		{
-			return true;
-		}
-		Directory.CreateDirectory(s_folder);
-		string text = Path.Combine(s_folder, "zelda1.json");
-		File.WriteAllText(text + ".new", JsonSerializer.Serialize(Profiles, JsonTypeInfos.Default.PlayerProfiles));
-		File.Move(text + ".new", text, true);
-		return true;
-	}
+    /// <summary>Writes them: a new file first, so that a computer switched off meanwhile keeps the old one.</summary>
+    public static bool SaveProfiles()
+    {
+        if (s_folder == null || Quiet)
+            return true;
+        Directory.CreateDirectory(s_folder);
+        string path = Path.Combine(s_folder, FileName);
+        File.WriteAllText(path + ".new", JsonSerializer.Serialize(Profiles, JsonTypeInfos.Default.PlayerProfiles));
+        File.Move(path + ".new", path, true);
+        return true;
+    }
 }

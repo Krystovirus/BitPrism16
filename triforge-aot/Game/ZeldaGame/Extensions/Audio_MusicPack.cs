@@ -152,7 +152,15 @@ public static partial class Audio
     // after one), it is not: the game asks for it again as it does with its own music (leaving a house, the same
     // track outside), and it goes on.
     private static bool PackPlayingTrack(byte track) =>
-        RemapMsuDeluxeTrack(s_deluxeRemap, track) == s_packActual && s_fadeOutWait == 0 && s_packTarget > 0;
+        PackRecording(track).Number == s_packActual && s_fadeOutWait == 0 && s_packTarget > 0;
+
+    // What the pack has for a song of the game, where Link is: a Deluxe pack's own track for the place, or the song's own when it
+    // has none for it. No file: the game's music.
+    private static (int Number, string File) PackRecording(byte song)
+    {
+        int number = s_packDeluxe ? RemapMsuDeluxeTrack(s_deluxeRemap, song) : GameHost.Sound.RecordingFor(song, t => PackFile(t) != null);
+        return PackFile(number) is { } own ? (number, own) : (song, number != song ? PackFile(song) : null);
+    }
 
     // ZeldaPlayMsuAudioTrack: a track of the pack plays its file (the game's music paused); true when handled here.
     private static bool PackTrack(byte music_ctrl)
@@ -178,9 +186,7 @@ public static partial class Audio
             zelda_apu_write(Snes.SnesRegs.APUI00, 0xf0);
             return true;
         }
-        int actual = s_packDeluxe ? RemapMsuDeluxeTrack(s_deluxeRemap, music_ctrl)
-            : GameHost.Sound.RecordingFor(music_ctrl, t => PackFile(t) != null);
-        string file = PackFile(actual) ?? (actual != music_ctrl ? PackFile(music_ctrl) : null);
+        var (actual, file) = PackRecording(music_ctrl);
         if (file == null)
         {
             ZeldaApuLock();
@@ -188,8 +194,6 @@ public static partial class Audio
             ZeldaApuUnlock();
             return false;
         }
-        if (PackFile(actual) == null)
-            actual = music_ctrl;   // a Deluxe pack without this area's track: its base track
         if (s_pack != null && actual == s_packActual && file == s_pack.File)
         {
             // already playing: it goes on, at its full volume again (a fade out held, or done, is dropped)

@@ -3,7 +3,7 @@ using static Triforge.ZeldaGame.Ram;
 namespace Triforge.ZeldaGame;
 
 /// <summary>A piece of the game's HUD, shown as one (<see cref="HudView"/>): the same order as the mods' HudPart.</summary>
-public enum HudPiece { Magic, ItemBox, Rupees, Bombs, Arrows, Keys, Life, Floor }
+public enum HudPiece { Magic, ItemBox, Rupees, Bombs, Arrows, Keys, Life, Floor, PlaceName }
 
 /// <summary>Port: where the pieces of the HUD are among its tiles (32 a row, five rows, the magic meter's foot on a sixth).</summary>
 public static partial class Hud
@@ -14,6 +14,8 @@ public static partial class Hud
     /// </summary>
     internal static (int X, int Y, int W, int H) PieceTiles(HudPiece piece)
     {
+        if (PwStatus)
+            return PwPieceTiles(piece);
         int bombs = NumberColumn(1), arrows = NumberColumn(2), keys = NumberColumn(3);
         if (HudView.Sample)
             (bombs, arrows, keys) = (12, 15, 18);
@@ -30,6 +32,7 @@ public static partial class Hud
             HudPiece.Arrows => (arrows, 0, keys - 1 - arrows, high),
             HudPiece.Keys => (keys - (twoDigits ? 1 : 0), 0, twoDigits ? 2 : 1, high),
             HudPiece.Life => ExtStats.On ? (ExtHeartsX, 0, ExtHeartsPerRow, 3) : (20, 0, 10, 3),
+            HudPiece.PlaceName => default,   // (Parallel Worlds')
             _ => (25, 3, 2, 2),   // the dungeon's floor, the big bomb's count (Hud_FloorIndicator, Hud_SuperBombIndicator)
         };
     }
@@ -37,6 +40,7 @@ public static partial class Hud
     /// <summary>A piece the game shows only at times, as it is when shown (the player moves the pieces): the key's count, the first floor.</summary>
     internal static ushort SampleTile(HudPiece piece, int x, int y, ushort now) => piece switch
     {
+        HudPiece.Keys when PwStatus => (now & 0x3ff) == 0x7f ? PwSampleKeys[y * 2 + x] : now,
         HudPiece.Keys when (now & 0x3ff) == 0x7f => y == 0 ? (ushort)0x2871 : (ushort)0x2490,
         HudPiece.Floor when (now & 0x3ff) == 0x7f =>
             (x, y) switch { (0, 0) => kDungFloorIndicator_Gfx0[0], (0, 1) => kDungFloorIndicator_Gfx1[0], (1, 0) => 0x250f, _ => 0x251f },
@@ -46,6 +50,8 @@ public static partial class Hud
     /// <summary>The HUD a player starting out has, for a screen where the game shows none: its tiles, as Hud_Rebuild writes them.</summary>
     internal static ushort[] SampleTiles()
     {
+        if (PwStatus)
+            return PwSampleTiles();
         var t = new ushort[HudView.Size];
         System.Array.Fill(t, (ushort)0x207f);
         void Put(int x, int y, params ushort[] row) => row.CopyTo(t, HUDXY(x, y));

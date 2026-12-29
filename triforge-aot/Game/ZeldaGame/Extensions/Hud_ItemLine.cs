@@ -25,20 +25,21 @@ public static partial class Hud
     // The buttons that change the item: those with none of their own.
     private static int LineButtons => (hud_cur_item_l == 0 ? kJoypadL_L : 0) | (hud_cur_item_r == 0 ? kJoypadL_R : 0);
 
-    /// <summary>What L and R go through, once each, from the item on Y on (HUD items 1-20); empty with none.</summary>
+    /// <summary>What L and R go through, once each, from the item on Y on (HUD items); empty with none.</summary>
     internal static List<int> LineItems()
     {
         var items = new List<int>();
-        byte item = hud_cur_item;
-        if (item is 0 or > kHudItemCount || !Hud_DoWeHaveThisItem(item))
+        byte onY = ItemOnY, item = onY, bottle = link_item_bottle_index;
+        if (item == 0 || item > kHudItemCount || !Hud_DoWeHaveThisItem(item))
             return items;
         items.Add(item);
         for (int i = 1; i < kHudItemCount; i++)
         {
             Hud_GotoNextItem_Direct(ref item, 1);
-            if (item != hud_cur_item && Hud_DoWeHaveThisItem(item) && InTurnOfLR(item))
+            if (item != onY && Hud_DoWeHaveThisItem(item) && InTurnOfLR(item))
                 items.Add(item);
         }
+        link_item_bottle_index = bottle;   // (Parallel Worlds: a bottle looked at is not yet the one in use)
         return items;
     }
 
@@ -84,13 +85,13 @@ public static partial class Hud
             if (get_hud_inventory_order(0) == 0)
                 for (int i = 0; i < 24; i++)
                     set_hud_inventory_order(i, (byte)(i + 1));
-            int at = Hud_GetItemPosition(hud_cur_item), to = Hud_GetItemPosition(other);
+            int at = Hud_GetItemPosition(items[0]), to = Hud_GetItemPosition(other);
             set_hud_inventory_order(at, other);
-            set_hud_inventory_order(to, hud_cur_item);
+            set_hud_inventory_order(to, (byte)items[0]);
         }
         else
         {
-            hud_cur_item = other;
+            PutOnY(other);
             Hud_UpdateEquippedItem();
             Hud_UpdateItemBox();
             flag_update_hud_in_nmi++;
@@ -98,10 +99,14 @@ public static partial class Hud
         sound_effect_2 = 32;
     }
 
-    /// <summary>The tiles of an item's name as the menu shows it, eight by two (HUD item 1-20).</summary>
+    /// <summary>The tiles of an item's name as the menu shows it, eight by two; Parallel Worlds' in one line (<see cref="NameRows"/>).</summary>
     internal static ushort[] NameTiles(int hudItem)
     {
+        if (PwMenu)
+            return PwItemName(hudItem);
         var (text, at) = Hud_ItemName(hudItem, 0);
         return text.AsSpan(at, 16).ToArray();
     }
+
+    internal static int NameRows => PwMenu ? 1 : 2;
 }

@@ -52,8 +52,16 @@ public static partial class Hud
     private static (int r, int b, int a) ExtDigitCounts() =>
         (Math.Max(3, Digits(ExtStats.RupeeMax)), Math.Max(2, Digits(ExtStats.BombMax)), Math.Max(2, Digits(ExtStats.ArrowMax)));
 
+    // the row the hearts begin on (a version's own display: at its top, at the left)
+    private static int ExtHeartsY => PwStatus ? 0 : 1;
+
     private static void Hud_ExtLayout()
     {
+        if (PwStatus)
+        {
+            (ExtHeartsX, ExtHeartsPerRow, ExtHeartsShown) = (kPwHearts, 10, 10 * kExtHeartRows);
+            return;
+        }
         var (nr, nb, na) = ExtDigitCounts();
         int end = 8 + nr + 1 + nb + 1 + na + 1 + 1;   // rupees, bombs, arrows, key, with a tile between them
         ExtHeartsX = Math.Max(20, end + 1);
@@ -193,7 +201,7 @@ public static partial class Hud
 
         ReadOnlySpan<ushort> kAnimHeartPartial = [0x24A3, 0x24A4, 0x24A3, 0x24A0];
         if (n >= 0 && n < ExtHeartsShown)
-            hud_write(HUDXY(ExtHeartsX + n % ExtHeartsPerRow, 1 + n / ExtHeartsPerRow), kAnimHeartPartial[animate_heart_refill_countdown_subpos]);
+            hud_write(HUDXY(ExtHeartsX + n % ExtHeartsPerRow, ExtHeartsY + n / ExtHeartsPerRow), kAnimHeartPartial[animate_heart_refill_countdown_subpos]);
 
         animate_heart_refill_countdown_subpos = (byte)((animate_heart_refill_countdown_subpos + 1) & 3);
         if (animate_heart_refill_countdown_subpos == 0)
@@ -207,6 +215,12 @@ public static partial class Hud
     {
         Hud_ExtLayout();
         // The "-LIFE-" label over the hearts, and the rows emptied (the hearts may have moved).
+        if (PwStatus)
+        {
+            for (int i = 0; i < ExtHeartsShown; i++)
+                hud_write(HUDXY(ExtHeartsX + i % ExtHeartsPerRow, i / ExtHeartsPerRow), 0x207f);
+            goto hearts;
+        }
         ReadOnlySpan<ushort> kLifeLabel = [0x288b, 0x288f, 0x24ab, 0x24ac, 0x688f, 0x688b];
         for (int x = 20; x < 32; x++)
             for (int y = 0; y <= kExtHeartRows; y++)
@@ -215,6 +229,7 @@ public static partial class Hud
         for (int i = 0; i < 6; i++)
             hud_write(HUDXY(ExtHeartsX + Math.Max(ExtHeartsPerRow - 6, 0) / 2 + i, 0), kLifeLabel[i]);
 
+    hearts:
         ReadOnlySpan<ushort> kHudItemBoxTab1 = [0x24A2, 0x24A2, 0x24A2];
         ReadOnlySpan<ushort> kHudItemBoxTab2 = [0x24A2, 0x24A1, 0x24A0];
         Hud_UpdateHeartsExt_Inner(kHudItemBoxTab1, ExtStats.MaxHealth);
@@ -224,7 +239,7 @@ public static partial class Hud
     private static void Hud_UpdateHeartsExt_Inner(ReadOnlySpan<ushort> src, int n)
     {
         for (int i = 0; n > 0 && i < ExtHeartsShown; i++, n -= 8)
-            hud_write(HUDXY(ExtHeartsX + i % ExtHeartsPerRow, 1 + i / ExtHeartsPerRow), src[n >= 5 ? 2 : 1]);
+            hud_write(HUDXY(ExtHeartsX + i % ExtHeartsPerRow, ExtHeartsY + i / ExtHeartsPerRow), src[n >= 5 ? 2 : 1]);
     }
 
     private static void Hud_Update_InventoryExt()

@@ -26,7 +26,8 @@ public static partial class Dungeon
             }
             else if (Messaging.DidPressButtonForMap())
             {  // x
-                if (DungeonStore.IsMod(cur_palace_index_x2))
+                if (ParallelWorlds.On && !DungeonStore.IsMod(cur_palace_index_x2)) { }   // 02:8908: its dungeons have no map
+                else if (DungeonStore.IsMod(cur_palace_index_x2))
                     GameHost.Menus.OpenModDungeonMap();   // port: a mod's dungeon has the mods' map screen
                 else if ((byte)cur_palace_index_x2 != 0xff && !RoomStore.RoomByte(dungeon_room_index, 0))
                 {
@@ -47,7 +48,7 @@ public static partial class Dungeon
             }
             else if ((joypad1H_last & 0x20) != 0)
             {  // select
-                if (GameHost.StoryAnswer(GameHost.kStoryEquipment, sram_progress_indicator != 0))
+                if (GameHost.StoryAnswer(GameHost.kStoryEquipment, sram_progress_indicator != 0) || ParallelWorlds.On)   // (02:8925)
                 {
                     overworld_map_state = 0;
                     Messaging.DisplaySelectMenu();
@@ -264,7 +265,7 @@ public static partial class Dungeon
 
     public static void Module07_07_00_HandleMusicAndResetRoom()
     {
-        if (RoomStore.Here == 0x10 || RoomStore.Here == 7 || RoomStore.Here == 0x17)
+        if (RoomStore.Here == 0x10 || (ParallelWorlds.On ? ParallelWorlds.TowerTop() : RoomStore.Here == 7 || RoomStore.Here == 0x17))
             music_control = 0xf1;
         ResetTransitionPropsAndAdvance_ResetInterface();
     }
@@ -293,9 +294,9 @@ public static partial class Dungeon
         // HIBYTE(tiledetect_which_y_pos[0]) = HIBYTE(link_y_coord) + (BYTE(link_y_coord) >= BYTE(tiledetect_which_y_pos[0]))
         g_ram[0x52] = (byte)((link_y_coord >> 8) + ((byte)link_y_coord >= g_ram[0x51] ? 1 : 0));
         Dungeon_SetBossMusicUnorthodox();
-        if (RoomStore.RoomByte(dungeon_room_index, 0x89) || RoomStore.RoomByte(dungeon_room_index, 0x4f))
+        if (!ParallelWorlds.On && (RoomStore.RoomByte(dungeon_room_index, 0x89) || RoomStore.RoomByte(dungeon_room_index, 0x4f)))   // (02:8EB9: none in it)
             return;
-        if (RoomStore.RoomByte(dungeon_room_index, 0xA7))
+        if (!ParallelWorlds.On && RoomStore.RoomByte(dungeon_room_index, 0xA7))
         {
             hud_floor_changed_timer = 0;
             dung_cur_floor = 1;
@@ -663,10 +664,10 @@ public static partial class Dungeon
         if (RoomStore.Here != 16)
         {
             x = 0x15;
-            if (RoomStore.Here != 7)
+            if (RoomStore.Here != 7 && !(ParallelWorlds.On && RoomStore.Here == 0xa4))   // (07:FEF7)
             {
                 x = GameHost.World.HeraMusic;   // port: a mod's (the game: 0x11)
-                if (RoomStore.Here != 23 || Audio.ZeldaIsPlayingMusicTrack(x))
+                if ((ParallelWorlds.On ? !ParallelWorlds.TowerTop() : RoomStore.Here != 23) || Audio.ZeldaIsPlayingMusicTrack(x))
                     return;
             }
             if (music_unk1 != 0xf1 && (link_which_pendants & 1) != 0)
@@ -1270,7 +1271,13 @@ public static partial class Dungeon
             WriteAttr2(XY(50, 5), 0x200); WriteAttr2(XY(50, 6), 0x200);
             for (int i = 0; i < 6; i += 2)
                 for (int r = 0; r < 7; r++) WriteAttr2(XY(45 + i, r), 0);
-            var rb = room_bounds_y; rb.a0 = unchecked((ushort)(-64)); room_bounds_y = rb;
+            if (ParallelWorlds.On && g_ram[0xF358] != 0)
+                music_control = 0x1c;   // (01:F6A1, 07:FD4E: the second quest's room, no way up)
+            else
+            {
+                var rb = room_bounds_y; rb.a0 = unchecked((ushort)(-64)); room_bounds_y = rb;
+                if (ParallelWorlds.On) dungeon_room_index = 0;
+            }
             submodule_index = 0; subsubmodule_index = 0;
         }
         nmi_copy_packets_flag = 1;

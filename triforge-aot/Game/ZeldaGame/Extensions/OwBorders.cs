@@ -617,11 +617,22 @@ public static class OwBorders
         [0x75] = 0x8444df65, [0x77] = 0x559378f0, [0x7c] = 0x01404af1, [0x7f] = 0x014c9111,
     };
 
-    private static readonly Dictionary<int, List<(int X, int Y, ushort Tile)>> s_cells = ByArea();
+    private static Dictionary<int, List<(int X, int Y, ushort Tile)>> s_cells;
+    private static bool s_isOfParallelWorlds;
+
+    // (Parallel Worlds has another layout of its own)
+    private static bool IsKnownMap => ParallelWorlds.On || !OwLayout.Custom;
+    private static Dictionary<int, uint> Known => ParallelWorlds.On ? PwBorders.Known : s_game;
 
     private static Dictionary<int, List<(int, int, ushort)>> ByArea()
     {
         var cells = new Dictionary<int, List<(int, int, ushort)>>();
+        if (ParallelWorlds.On)
+        {
+            Add(0x00, PwBorders.Light);
+            Add(0x40, PwBorders.Dark);
+            return cells;
+        }
         Add(0x00, s_both);
         Add(0x00, s_light);
         Add(0x40, s_both);
@@ -633,7 +644,7 @@ public static class OwBorders
             foreach (var (x, y, tiles) in lines)
                 for (int i = 0; i < tiles.Length; i++)
                 {
-                    int head = Overworld.GameAreaHeadOfC((y >> 5) * 8 + (x + i >> 5));
+                    int head = ParallelWorlds.On ? Overworld.GameAreaHead((y >> 5) * 8 + (x + i >> 5)) : Overworld.GameAreaHeadOfC((y >> 5) * 8 + (x + i >> 5));
                     if (!cells.TryGetValue(head | world, out var list))
                         cells[head | world] = list = new();
                     list.Add((x + i - (head & 7) * 32, y - (head >> 3) * 32, tiles[i]));
@@ -642,13 +653,17 @@ public static class OwBorders
     }
 
     /// <summary>The mended tiles of an area, from its top left corner.</summary>
-    public static IReadOnlyList<(int X, int Y, ushort Tile)> Of(int area) =>
-        s_cells.TryGetValue(area, out var list) ? list : Array.Empty<(int, int, ushort)>();
+    public static IReadOnlyList<(int X, int Y, ushort Tile)> Of(int area)
+    {
+        if (s_cells == null || s_isOfParallelWorlds != ParallelWorlds.On)
+            (s_cells, s_isOfParallelWorlds) = (ByArea(), ParallelWorlds.On);
+        return s_cells.TryGetValue(area, out var list) ? list : Array.Empty<(int, int, ushort)>();
+    }
 
     /// <summary>The game just decoded an area's map into dung_bg2: its mended tiles over it.</summary>
     public static void Mend(int area)
     {
-        if (!OpenWorld.Enabled || !s_game.TryGetValue(area, out uint game) || OwLayout.Custom || Check(area) != game)
+        if (!OpenWorld.Enabled || !Known.TryGetValue(area, out uint game) || !IsKnownMap || Check(area) != game)
             return;
         foreach (var (x, y, tile) in Of(area))
             Set_dung_bg2(y * 64 + x, tile);
@@ -699,7 +714,7 @@ public static class OwBorders
     public static ushort Picture(int fromArea, int x, int y, ushort tile)
     {
         int col = x - kCastleX, row = y - kCastleY;
-        if ((uint)col >= kCastleWide || (uint)row >= kCastleHigh || (fromArea & 0x40) != 0 || (fromArea & 0x3f) >> 3 >= kCastle >> 3 || OwLayout.Custom)
+        if ((uint)col >= kCastleWide || (uint)row >= kCastleHigh || (fromArea & 0x40) != 0 || (fromArea & 0x3f) >> 3 >= kCastle >> 3 || OwLayout.IsOtherMap)
             return tile;
         bool isEnd = col == 0 || col == kCastleWide - 1;   // (a tree stands on the bank at both ends)
         return row switch
@@ -717,11 +732,11 @@ public static class OwBorders
 
     /// <summary>An area's tile as the areas around it show it (x, y from the area's top left corner).</summary>
     public static ushort ShowFromOutside(int area, int x, int y, ushort tile) =>
-        area == kPyramid && y < s_river.Length && tile == kSky && !OwLayout.Custom ? River(x, y) : tile;
+        area == kPyramid && y < s_river.Length && tile == kSky && !OwLayout.IsOtherMap ? River(x, y) : tile;
 
     /// <summary>The same tile back as the area itself has it.</summary>
     public static ushort ShowFromInside(int area, int x, int y, ushort tile) =>
-        area == kPyramid && y < s_river.Length && tile == River(x, y) && !OwLayout.Custom ? kSky : tile;
+        area == kPyramid && y < s_river.Length && tile == River(x, y) && !OwLayout.IsOtherMap ? kSky : tile;
 
     /// <summary>
     /// The pyramid's area is the one Link is in: the sky, or with Link in the river at the pyramid's foot the river, as from
@@ -729,7 +744,7 @@ public static class OwBorders
     /// </summary>
     public static void ShowSky(bool isSky)
     {
-        if (OwLayout.Custom || Ram.Get_dung_bg2(0) != (isSky ? River(0, 0) : kSky))
+        if (OwLayout.IsOtherMap || Ram.Get_dung_bg2(0) != (isSky ? River(0, 0) : kSky))
             return;
         for (int y = 0; y < s_river.Length; y++)
             for (int x = 0; x < kWide; x++)
@@ -747,13 +762,13 @@ public static class OwBorders
     /// </summary>
     public static void MendMap(int area, int[,] game, int left, int top, int[,] part)
     {
-        if (!OpenWorld.Chosen || OwLayout.Custom)
+        if (!OpenWorld.Chosen || !IsKnownMap)
             return;
         int high = part.GetLength(0), wide = part.GetLength(1);
         uint sum = 17;
         foreach (var (x, y, _) in Of(area))
             sum = sum * 31 + (uint)game[y, x];
-        if (s_game.TryGetValue(area, out uint known) && known == sum)
+        if (Known.TryGetValue(area, out uint known) && known == sum)
             foreach (var (x, y, tile) in Of(area))
                 if (x >= left && x < left + wide && y >= top && y < top + high)
                     part[y - top, x - left] = tile;

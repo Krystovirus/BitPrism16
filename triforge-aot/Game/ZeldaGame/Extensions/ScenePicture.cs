@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using Triforge.Snes;
 
 namespace Triforge.ZeldaGame;
@@ -14,7 +15,7 @@ namespace Triforge.ZeldaGame;
 public sealed class ScenePicture
 {
     private const int kMagic = 0x43535446;   // "TFSC"
-    private const int kVersion = 1;
+    private const int kVersion = 2;
 
     private byte[] _ppu, _dma, _ram, _port;
     private Ppu _scenePpu;
@@ -57,12 +58,13 @@ public sealed class ScenePicture
         w.Write(Build.ToByteArray());
         w.Write(Width);
         w.Write(Height);
-        foreach (var b in new[] { _ppu, _dma, _ram, _port })
-        {
-            w.Write(b.Length);
-            w.Write(b);
-        }
         w.Flush();
+        using (var packed = new BinaryWriter(new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true)))
+            foreach (var b in new[] { _ppu, _dma, _ram, _port })
+            {
+                packed.Write(b.Length);
+                packed.Write(b);
+            }
         return ms.ToArray();
     }
 
@@ -75,11 +77,12 @@ public sealed class ScenePicture
             if (r.ReadInt32() != kMagic || r.ReadInt32() != kVersion || new Guid(r.ReadBytes(16)) != Build)
                 return null;
             var s = new ScenePicture { Width = r.ReadInt32(), Height = r.ReadInt32() };
-            byte[] Next() => r.ReadBytes(r.ReadInt32());
+            using var packed = new BinaryReader(new DeflateStream(r.BaseStream, CompressionMode.Decompress));
+            byte[] Next() => packed.ReadBytes(packed.ReadInt32());
             (s._ppu, s._dma, s._ram, s._port) = (Next(), Next(), Next(), Next());
             return s._ram.Length == ZeldaRtl.Env.ram.Length ? s : null;
         }
-        catch (Exception ex) when (ex is IOException or EndOfStreamException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or EndOfStreamException or InvalidDataException or ArgumentException)
         {
             return null;
         }

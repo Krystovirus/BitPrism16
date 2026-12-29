@@ -38,6 +38,8 @@ public sealed class OriginalGame : IItemRules, IItemFlow, IEnemyRules, IPlayerHo
     public bool SilverArrowsOnlyOnGanon => false;
     public byte PowderFairy => 0xe3;
     public byte Prize(byte type) => type;
+    public bool NoPrize(int sprite) => false;
+    public bool NoSecret(int kind) => false;
     public byte HiddenPrize(byte type) => type;
     public byte[] PrizePacks => null;
     public byte[] PrizeMasks => null;
@@ -103,13 +105,17 @@ public sealed class OriginalGame : IItemRules, IItemFlow, IEnemyRules, IPlayerHo
     public bool HasSpriteColors => false;
     public ushort[][] ColorsOf(int k) => null;
     public byte DamageTo(int k, byte damage) => damage;
+    public (int X, int Y)? AimOf(int k) => null;
     public bool RunsOwnBehavior(int k) => false;
     public bool WatchesDrawing(int k) => false;
     public void SpriteDrawn(int k, byte[] before) { }
     public bool IsRemoved(int k) => false;
     public void OnSpriteHit(int k, int damageClass, bool hammer, bool thrown) { }
+    public bool Flies(int k) => false;
+    public byte Resisted(int k, int damageClass, bool hammer, bool thrown, byte damage) => damage;
     public int RespawnSprite(string type, int x, int y) => -1;
     public bool IsUnguarded(int k) => false;
+    public bool IsHeld(int k) => false;
     public bool IsUntouchable(int k) => false;
     public bool IsPulledFromAfar(int k) => false;
     public bool AllHeld => false;
@@ -119,6 +125,9 @@ public sealed class OriginalGame : IItemRules, IItemFlow, IEnemyRules, IPlayerHo
     public bool LinkHidden => false;
     public int LinkPose => -1;
     public bool RunMove() => false;
+    public int LinkPace => 100;
+    public int SpinPace => 0;
+    public System.Func<ushort, ushort> LinkTint => null;
     public bool LinkInAir => false;
     public byte? DamageToLink(byte damage) => null;
     public void OnLinkRecoil(int k) { }
@@ -127,6 +136,7 @@ public sealed class OriginalGame : IItemRules, IItemFlow, IEnemyRules, IPlayerHo
     public void OnShieldStopped(int k) { }
 
     // IWorldRules
+    public bool HidesChests(int room) => false;
     public bool DarkRoomsLit => false;
     public bool InvisibleFloorsShown => false;
     public bool HidesGameSprite(int area, int x, int y) => false;
@@ -263,5 +273,6 @@ public sealed class OriginalGame : IItemRules, IItemFlow, IEnemyRules, IPlayerHo
     public bool MusicOff => false;
     public bool FanfaresAreShort => false;
     public EffectTables Effects => null;
+    public byte EffectSent(int channel, byte value) => value;
     public void ProcessBuses(int samples, int sampleRate) { }
 }

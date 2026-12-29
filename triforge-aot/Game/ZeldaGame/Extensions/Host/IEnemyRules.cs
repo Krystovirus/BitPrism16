@@ -69,6 +69,8 @@ public interface IEnemyRules
 
     /// <summary>Sprite k is about to lose <paramref name="damage"/> health: the amount it loses (0: none).</summary>
     byte DamageTo(int k, byte damage);
+    /// <summary>Whom sprite k is after when it is not Link: his place as if he were Link. Null: Link.</summary>
+    (int X, int Y)? AimOf(int k);
     /// <summary>An active game sprite's behavior this frame: true when another one ran instead of the game's.</summary>
     bool RunsOwnBehavior(int k);
     /// <summary>What sprite k draws this frame is asked for: <see cref="SpriteDrawn"/> tells it.</summary>
@@ -87,10 +89,18 @@ public interface IEnemyRules
     bool IsRemoved(int k);
     /// <summary>Sprite k was hit: the game's damage class (0 boomerang, 1-5 the sword, 6 arrow ... 15 Quake), whether Link swung the hammer and whether it was something thrown.</summary>
     void OnSpriteHit(int k, int damageClass, bool hammer, bool thrown);
+
+    /// <summary>It flies: pits and water are no walls to it.</summary>
+    bool Flies(int k);
+
+    /// <summary>What a weapon does to it (249 and up: a stun, a freeze, a burn, a spell), before anything comes of it.</summary>
+    byte Resisted(int k, int damageClass, bool hammer, bool thrown, byte damage);
     /// <summary>Active sprite k has lost sight of Link this frame: it looks for him somewhere else and cannot touch him (LostLink).</summary>
     bool LosesLink(int k);
     /// <summary>What guarded sprite k was taken from it: a soldier's shield (he parries no more, and is drawn without it), a mini helmasaur's mask.</summary>
     bool IsUnguarded(int k);
+    /// <summary>A mod holds sprite k where it is: drawn, and hit as ever, but it does nothing.</summary>
+    bool IsHeld(int k);
     /// <summary>Link's sword and hammer go through sprite k this frame, as while he is in the air.</summary>
     bool IsUntouchable(int k);
     /// <summary>Lever k is pulled from afar (a mod): it goes through its movement and leaves Link where he is.</summary>
@@ -111,6 +121,12 @@ public interface IPlayerHost
     int LinkPose { get; }
     /// <summary>A mod's move has a frame of Link's: started now, or going on. True: it moved him, the game's own handler does not run.</summary>
     bool RunMove();
+    /// <summary>How fast he walks, runs and swims, in hundredths of the game's (100: the game's).</summary>
+    int LinkPace { get; }
+    /// <summary>How fast he can walk while he spins, in hundredths of his walk (0: not at all, the game's).</summary>
+    int SpinPace { get; }
+    /// <summary>Changes his colors (a BGR555 color in and out) as he is drawn; null: none.</summary>
+    System.Func<ushort, ushort> LinkTint { get; }
     /// <summary>A mod's move holds him above the ground (his shadow is the small one).</summary>
     bool LinkInAir { get; }
     /// <summary>Link is about to lose <paramref name="damage"/> health (eighths of a heart): the amount he loses (0: none), null the game's.</summary>

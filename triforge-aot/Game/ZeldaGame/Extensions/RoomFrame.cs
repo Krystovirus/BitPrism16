@@ -224,9 +224,13 @@ public static class RoomFrame
         }
     }
 
+    /// <summary>How many rooms were loaded through an entrance (no state holds it): the layers above see one loaded anew, the room Link was in already too.</summary>
+    public static int Loads;
+
     /// <summary>Module 06, right after the entrance is read: Link at the portal's arrival point, the view for him.</summary>
     public static void AfterEntrance()
     {
+        Loads++;
         if (!s_arriving) return;
         s_arriving = false;
         s_fadingIn = true;

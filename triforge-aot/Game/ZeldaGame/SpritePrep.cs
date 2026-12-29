@@ -427,7 +427,7 @@ public static partial class SpritePrep
             sprite_flags2[k] = (byte)((sprite_flags2[k] & 0xf0) | 0x02);
             sprite_flags4[k] = 3;
             int j;
-            if (GearStory.Sword >= 2 && !stays)
+            if ((ParallelWorlds.On ? Ram.g_ram[0xF278] : GearStory.Sword) >= 2 && !stays)   // (05:DA7B)
             {
                 sprite_D[k] = 4;
                 sprite_graphics[k] = 0;
@@ -896,7 +896,8 @@ public static partial class SpritePrep
     {
         ReadOnlySpan<byte> kDelay = [128, 192, 255];
         if (Sprite.Sprite_ReturnIfBossFinished(k)) return;
-        sprite_delay_main[k] = kDelay[k];
+        // port: in a fourth place (Parallel Worlds has another sprite before them in room 1D), what the version's ROM has after the table (05:A37A)
+        sprite_delay_main[k] = k < kDelay.Length ? kDelay[k] : VersionTables.Byte("kPrepLanmolas_Past", kDelay[^1]);
         sprite_z[k] = unchecked((byte)-1);
         for (int i = 0; i < 64; i++) beamos_x_hi[k * 0x40 + i] = 0xff;
         garnish_y_lo[k] = 7;
@@ -985,6 +986,7 @@ public static partial class SpritePrep
         sprite_y_lo[k] -= 9;
         for (int i = 7; i != 0; i--) {
             DungBigRoom.Spawned(i);   // port: a mod's big room
+            RoomPictures.Spawned(i, k);
             sprite_type[i] = 0x65;
             sprite_state[i] = 9;
             Sprite.SpritePrep_LoadProperties(i);
@@ -1254,7 +1256,7 @@ public static partial class SpritePrep
             sprite_subtype2[j] = 1;
             sprite_ignore_projectile[j] = 1;
         }
-        if ((link_has_crystals & 5) == 5 && ((sram_progress_indicator_3 & 32) != 0 || GameFaults.Corrected(GameFaults.BigBombNeedsSmiths))) {
+        if (ParallelWorlds.On ? link_has_crystals != 0 : (link_has_crystals & 5) == 5 && ((sram_progress_indicator_3 & 32) != 0 || GameFaults.Corrected(GameFaults.BigBombNeedsSmiths))) {
             int j2 = Sprite.Sprite_SpawnDynamically(k, 0xb5, out info);
             if (j2 >= 0) {
                 Sprite.Sprite_SetX(j2, (ushort)(info.r0_x - 56));

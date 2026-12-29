@@ -15,6 +15,8 @@ namespace Triforge.ZeldaGame;
 /// WRAM, and nothing elsewhere - never VRAM's wrapped tiles, which belong to the other room.</item>
 /// <item>In a dark room lit by the lamp, only Link's own light cone shows: BG1's map holds four, one for each way he
 /// faces, and the wide picture reached the next one.</item>
+/// <item>In a joined room (<see cref="DungBigRoom"/>) the picture follows Link over all of it; but a cave shut in its own part stands in the
+/// middle, as by itself (<see cref="DungBigRoom.ShutPlace"/>), instead of at one side of a picture that is dark elsewhere.</item>
 /// </list>
 /// The picture only: the game's RAM is never written. Used only with <see cref="GameHost.PortAdditions"/> and the
 /// wide camera on.
@@ -143,7 +145,7 @@ public static class DungeonWideView
         }
         else
         {
-            Shift(cur, h, v, e, bottomSpace, out shiftX, out shiftY);
+            ShiftInPlace(cur, h, v, e, bottomSpace, commit, out shiftX, out shiftY);
             Extra(cur, h, v, e, bottomSpace, shiftX, shiftY, out extraLeft, out extraRight, out extraBottom);
             blankAbove = rowsAbove > 0 ? Math.Max(cur.Y0 - (v - shiftY), 0) : 0;
             if (commit)
@@ -190,10 +192,39 @@ public static class DungeonWideView
             }
         }
         else
-            Shift(cur, h, v, e, bottomSpace, out shiftX, out shiftY);
+            ShiftInPlace(cur, h, v, e, bottomSpace, false, out shiftX, out shiftY);
         Extra(cur, h, v, e, bottomSpace, shiftX, shiftY, out extraLeft, out extraRight, out extraBottom);
         if (commit)
             (s_ownLastX, s_ownLastY, s_ownTrans) = (shiftX, shiftY, s_trans);
+    }
+
+    // The place shut in its own part of a joined room that the last picture showed, and how the view slides when that changes in play (Link goes through
+    // a wall he blew up): how far it was from its new middle, and the frame it left.
+    private static bool s_shut, s_wasPlay;
+    private static int s_shutLeft, s_shutRight, s_slideFrom, s_slideStart = -1;
+    private const int kSlide = 32;   // frames
+
+    // Shift, in the place Link is in: a cave shut in its own part of a joined room is shown as if it were a room of its own.
+    private static void ShiftInPlace(Area cur, int h, int v, int e, int bottomSpace, bool commit, out int shiftX, out int shiftY)
+    {
+        Shift(cur, h, v, e, bottomSpace, out shiftX, out shiftY);
+        bool shut = DungBigRoom.ShutPlace(out int left, out int right);
+        if (shut)
+            shiftX = (right - left < 2 * e ? (left + right) / 2 : Math.Clamp(h, left + e, right - e)) - h;
+        int from = s_slideFrom, start = s_slideStart;
+        bool play = submodule_index == 0;
+        if (shut != s_shut || shut && (left != s_shutLeft || right != s_shutRight))
+            (from, start) = s_last && s_wasPlay && play ? (s_lastH + s_lastShiftX - h - shiftX, frame_counter) : (0, -1);
+        if (start >= 0)
+        {
+            double p = (byte)(frame_counter - start) / (double)kSlide;
+            if (p >= 1)
+                start = -1;
+            else
+                shiftX += (int)Math.Round(from * (1 - p * p * (3 - 2 * p)));
+        }
+        if (commit)
+            (s_shut, s_shutLeft, s_shutRight, s_slideFrom, s_slideStart, s_wasPlay) = (shut, left, right, from, start, play);
     }
 
     /// <summary>No room picture this frame (another module): the next transition starts afresh.</summary>
@@ -203,6 +234,7 @@ public static class DungeonWideView
         s_last = false;
         s_trans = false;
         s_source = false;
+        s_slideStart = -1;
     }
 
     // The shift keeping the picture inside the area with the camera at (h, v): toward the inside where one side has
@@ -280,6 +312,11 @@ public static class DungeonWideView
         ppu.roomWorldY[1] = s_coreY[1] = BG2VOFS_copy2;
     }
 
+    // A point of that area's picture while it scrolls to the other one, or back. The camera stops 16 pixels above the lower side
+    // of a room or of its upper half: those rows, between the two areas, belong to the upper one.
+    private static bool Shows(Area area, Area other, int x, int y) =>
+        area.Contains(x, y) || s_dir < 2 && y >= area.Y1 + 224 && y < other.Y0 && x >= area.X0 && x < area.X1 + 256;
+
     /// <summary>
     /// The tilemap entry of BG1 (layer 0) / BG2 (1) at a world pixel during a transition: VRAM's on the SNES screen
     /// (the game's), the old room's copy in the old room, WRAM's in the next room, nothing elsewhere. The light cone's
@@ -293,13 +330,13 @@ public static class DungeonWideView
             return -1;
         if (wx >= s_coreX[layer] && wx < s_coreX[layer] + 256 && wy >= s_coreY[layer] && wy < s_coreY[layer] + 224)
             return -1;
-        if (s_old.Contains(wx, wy))
+        if (Shows(s_old, s_new, wx, wy))
         {
             if (s_kind != 2) return -1;
             int x = (wx - s_oldDX) >> 3 & 63, y = (wy - s_oldDY) >> 3 & 63;
             return s_copy[layer][((y & 31) << 5 | x & 31) + ((x & 32) != 0 ? 0x400 : 0) + ((y & 32) != 0 ? 0x800 : 0)];
         }
-        if (s_new.Contains(wx, wy))
+        if (Shows(s_new, s_old, wx, wy))
         {
             if (s_kind != 2) return -1;
             if (!s_newReady) return ExtNone;

@@ -1,7 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
 using Triforge.Classic;
 using Triforge.Zelda1.Actors;
 using Triforge.Zelda1.IO;
@@ -10,311 +6,152 @@ using Triforge.Zelda1.UI;
 
 namespace Triforge.Zelda1;
 
+/// <summary>The Legend of Zelda (1986), as the engine plays it.</summary>
 public sealed class Zelda1Game : IClassicGame
 {
-	private readonly Game _game;
+    private readonly Game _game;
+    private readonly ClassicPicture _own = new();
+    private TitleScreen? _title;       // (null: past it)
 
-	private readonly ClassicPicture _own = new ClassicPicture();
+    /// <param name="prg">the cartridge's program (NesRom.Prg), of a version Triforge plays</param>
+    /// <param name="language">the language of its letters (NesVersion.Language)</param>
+    /// <param name="saves">the folder of the game files (null: nothing kept)</param>
+    /// <param name="soundRate">samples a second (0: no sound)</param>
+    public Zelda1Game(byte[] prg, string language, string? saves, int soundRate)
+    {
+        UI.Words.Use(language);
+        SaveFolder.Use(saves);
+        Asset.Load(prg);
+        Graphics.Picture = _own;
+        _game = new Game();
+        if (soundRate > 0)
+            _game.Sound.Start(prg, soundRate);
+        if (TitleScreen.IsIn(prg))
+            _title = new TitleScreen(_game, prg);
+    }
 
-	private TitleScreen? _title;
+    public string Name => "The Legend of Zelda";
 
-	private StateKeeper? _keeper;
+    internal Game Game => _game;
 
-	private IReadOnlyList<ClassicFeat>? _feats;
+    public void Frame(ClassicButtons buttons)
+    {
+        _game.Input.Set((int)buttons);
+        if (_title != null)
+        {
+            _title.Frame();
+            _game.Pass();
+            if (!_title.Over) return;
+            _title = null;
+            _game.World.LeaveToFiles();
+            return;
+        }
+        _game.Update();
+    }
 
-	public string Name => "The Legend of Zelda";
+    public void Draw(ClassicPicture picture)
+    {
+        Graphics.Picture = picture;
+        picture.Unclip();
+        picture.Into = ClassicLayer.Ground;
+        picture.Modern = Graphics.Modern;
+        (picture.WorldX, picture.WorldY) = _game.World.Origin;
+        picture.Fill(Colours.Black);
+        if (_title != null) (picture.WorldX, picture.WorldY) = (0, 0);
+        if (_title != null) _title.Draw(picture);
+        else _game.Draw();
+        picture.Finish();
+        if (_title != null) Scene.Clear();
+        else _game.World.Describe(Scene);
+        Graphics.Picture = _own;
+    }
 
-	internal Game Game => _game;
+    // ---- its states
 
-	private StateKeeper Keeper
-	{
-		get
-		{
-			StateKeeper stateKeeper = _keeper;
-			if (stateKeeper == null)
-			{
-				Assembly assembly = typeof(Zelda1Game).Assembly;
-				(string, object)[] roots = new(string, object)[1] { ("game", _game) };
-				Func<Type, string, object> named = (Type type, string name) => new TileImage(new Asset(name));
-				(string, object)[] held = Graphics.Held;
-				int num = 0;
-				(string, object)[] array = new(string, object)[1 + held.Length];
-				(string, object)[] array2 = held;
-				foreach ((string, object) tuple in array2)
-				{
-					array[num] = tuple;
-					num++;
-				}
-				array[num] = ("statues", Statues.Held);
-				stateKeeper = (_keeper = new StateKeeper(assembly, "Triforge.Zelda1", roots, named, array));
-			}
-			return stateKeeper;
-		}
-	}
+    private StateKeeper? _keeper;
 
-	public bool Again
-	{
-		get
-		{
-			return SaveFolder.Quiet;
-		}
-		set
-		{
-			if (SaveFolder.Quiet != value)
-			{
-				SaveFolder.Quiet = (_game.Sound.Quiet = value);
-				if (!value)
-				{
-					_game.Sound.TakenUp();
-				}
-			}
-		}
-	}
+    private StateKeeper Keeper => _keeper ??= new StateKeeper(typeof(Zelda1Game).Assembly, "Triforge.Zelda1", [("game", _game)], (type, name) => new TileImage(new Asset(name)), [.. Graphics.Held, ("statues", Statues.Held)]);
 
-	public ClassicScene Scene { get; } = new ClassicScene();
+    public byte[]? TakeState()
+    {
+        return !Playing || _game.World.Profile == null ? null : [(byte)'1', .. Keeper.Take()];
+    }
 
+    public bool GiveState(byte[] state, bool back)
+    {
+        var files = SaveFolder.Profiles.Profiles;
+        if (state.Length < 10 || state[0] != '1') return false;
+        byte[]? now = back ? null : Keeper.Take();
+        try { Keeper.Give(state[1..]); }
+        catch (Exception e) when (now != null && e is InvalidDataException or IOException or ArgumentException or KeyNotFoundException or InvalidCastException or NullReferenceException)
+        {
+            Keeper.Give(now!);
+            return false;
+        }
+        // the game file it is of is as it was then; the other ones stay as they are
+        var played = _game.World.Profile!;
+        int file = files.FindIndex(p => p.Id == played.Id);
+        if (file >= 0) files[file] = played;
+        else if (files.Count < SaveFolder.MaxProfiles) files.Add(played);
+        else if (now != null) { Keeper.Give(now); return false; }
+        _title = null;
+        _game.World.TakenUp();
+        if (!back) _game.Sound.TakenUp();
+        return true;
+    }
 
-	public bool Modern
-	{
-		get
-		{
-			return Graphics.Modern;
-		}
-		set
-		{
-			Graphics.Modern = value;
-		}
-	}
+    public bool Again
+    {
+        get => SaveFolder.Quiet;
+        set { if (SaveFolder.Quiet != value) { SaveFolder.Quiet = _game.Sound.Quiet = value; if (!value) _game.Sound.TakenUp(); } }
+    }
 
-	public bool Playing => _game.World.IsPlayed;
+    public ClassicScene Scene { get; } = new();
 
-	public bool CanSave => Playing;
+    public bool Modern { get => Graphics.Modern; set => Graphics.Modern = value; }
+    public bool CountersAway { get => Graphics.CountersAway; set => Graphics.CountersAway = value; }
 
-	public int File
-	{
-		get
-		{
-			int num = (Playing ? (SaveFolder.Profiles.Profiles.IndexOf(_game.World.Profile) + 1) : 0);
-			if (num > 3)
-			{
-				return 0;
-			}
-			return num;
-		}
-	}
+    public void Sound(short[] to, int frames, int channels) => _game.Sound.Take(to, frames, channels);
 
-	public bool Begun
-	{
-		get
-		{
-			PlayerProfile profile = _game.World.Profile;
-			if (profile != null && profile.GetItem(ItemSlot.Sword) == 0 && profile.GetItem(ItemSlot.HeartContainers) == 3)
-			{
-				return _game.World.PlacesSeen <= 1;
-			}
-			return false;
-		}
-	}
+    public bool Playing => _game.World.IsPlayed;
+    public bool CanSave => Playing;
+    public void Save() => SaveFolder.SaveProfiles();
+    public void Reset() => _game.World.LeaveToFiles();
 
-	public IReadOnlyList<ClassicFeat> Feats => _feats ?? (_feats = Zelda1Feats.Of(_game));
+    public int File
+    {
+        get
+        {
+            int at = Playing ? SaveFolder.Profiles.Profiles.IndexOf(_game.World.Profile) + 1 : 0;
+            return at <= SaveFolder.MaxProfiles ? at : 0;
+        }
+    }
 
-	public static IReadOnlyList<ClassicFeat> FeatTexts => Zelda1Feats.Of(null);
+    public bool Begun => _game.World.Profile is { } p && p.GetItem(ItemSlot.Sword) == 0 && p.GetItem(ItemSlot.HeartContainers) == PlayerProfile.DefaultHearts && _game.World.PlacesSeen <= 1;
 
-	public ClassicPanel? Panel
-	{
-		get
-		{
-			if (!Playing)
-			{
-				return null;
-			}
-			return _game.World.MakePanel();
-		}
-	}
+    public event Action<int>? Erased { add => SaveFolder.Erased += value; remove => SaveFolder.Erased -= value; }
 
-	public event Action<int>? Erased
-	{
-		add
-		{
-			SaveFolder.Erased += value;
-		}
-		remove
-		{
-			SaveFolder.Erased -= value;
-		}
-	}
+    public IReadOnlyList<ClassicFeat> Feats => _feats ??= Zelda1Feats.Of(_game);
+    private IReadOnlyList<ClassicFeat>? _feats;
 
-	public Zelda1Game(byte[] prg, string language, string? saves, int soundRate)
-	{
-		Words.Use(language);
-		SaveFolder.Use(saves);
-		Asset.Load(prg);
-		Graphics.Picture = _own;
-		_game = new Game();
-		if (soundRate > 0)
-		{
-			_game.Sound.Start(prg, soundRate);
-		}
-		if (TitleScreen.IsIn(prg))
-		{
-			_title = new TitleScreen(_game, prg);
-		}
-	}
+    /// <summary>The same with no game, for their texts.</summary>
+    public static IReadOnlyList<ClassicFeat> FeatTexts => Zelda1Feats.Of(null!);
 
-	public void Frame(ClassicButtons buttons)
-	{
-		_game.Input.Set((int)buttons);
-		if (_title != null)
-		{
-			_title.Frame();
-			_game.Pass();
-			if (_title.Over)
-			{
-				_title = null;
-				_game.World.LeaveToFiles();
-			}
-		}
-		else
-		{
-			_game.Update();
-		}
-	}
+    public void Cheer() => _game.Sound.PlayEffect(SoundEffect.Secret);
 
-	public void Draw(ClassicPicture picture)
-	{
-		Graphics.Picture = picture;
-		picture.Unclip();
-		picture.Into = ClassicLayer.Ground;
-		picture.Modern = Graphics.Modern;
-		(picture.WorldX, picture.WorldY) = _game.World.Origin;
-		picture.Fill(4278190080u);
-		if (_title != null)
-		{
-			picture.WorldX = 0;
-			picture.WorldY = 0;
-		}
-		if (_title != null)
-		{
-			_title.Draw(picture);
-		}
-		else
-		{
-			_game.Draw();
-		}
-		picture.Finish();
-		if (_title != null)
-		{
-			Scene.Clear();
-		}
-		else
-		{
-			_game.World.Describe(Scene);
-		}
-		Graphics.Picture = _own;
-	}
+    public ClassicPanel? Panel => Playing ? _game.World.MakePanel() : null;
 
-	public byte[]? TakeState()
-	{
-		if (Playing && _game.World.Profile != null)
-		{
-			byte b = 49;
-			byte[] array = Keeper.Take();
-			int num = 0;
-			byte[] array2 = new byte[1 + array.Length];
-			array2[num] = b;
-			num++;
-			ReadOnlySpan<byte> readOnlySpan = new ReadOnlySpan<byte>(array);
-			readOnlySpan.CopyTo(new Span<byte>(array2).Slice(num, readOnlySpan.Length));
-			num += readOnlySpan.Length;
-			return array2;
-		}
-		return null;
-	}
+    public void Visit(int place)
+    {
+        if (Playing)
+            _game.World.Visit(place);
+    }
 
-	public bool GiveState(byte[] state, bool back)
-	{
-		List<PlayerProfile> profiles = SaveFolder.Profiles.Profiles;
-		if (state.Length < 10 || state[0] != 49)
-		{
-			return false;
-		}
-		byte[] array = (back ? null : Keeper.Take());
-		try
-		{
-			Keeper.Give(state[1..]);
-		}
-		catch (Exception ex) when (((Func<bool>)delegate
-		{
-			// Could not convert BlockContainer to single expression
-			bool flag = array != null;
-			if (flag)
-			{
-				flag = ((ex is InvalidDataException || ex is IOException || ex is ArgumentException || ex is KeyNotFoundException || ex is InvalidCastException || ex is NullReferenceException) ? true : false);
-			}
-			return flag;
-		}).Invoke())
-		{
-			Keeper.Give(array);
-			return false;
-		}
-		PlayerProfile played = _game.World.Profile;
-		int num = profiles.FindIndex((PlayerProfile p) => p.Id == played.Id);
-		if (num >= 0)
-		{
-			profiles[num] = played;
-		}
-		else if (profiles.Count < 3)
-		{
-			profiles.Add(played);
-		}
-		else if (array != null)
-		{
-			Keeper.Give(array);
-			return false;
-		}
-		_title = null;
-		_game.World.TakenUp();
-		if (!back)
-		{
-			_game.Sound.TakenUp();
-		}
-		return true;
-	}
-
-	public void Sound(short[] to, int frames, int channels)
-	{
-		_game.Sound.Take(to, frames, channels);
-	}
-
-	public void Save()
-	{
-		SaveFolder.SaveProfiles();
-	}
-
-	public void Reset()
-	{
-		_game.World.LeaveToFiles();
-	}
-
-	public void Cheer()
-	{
-		_game.Sound.PlayEffect(SoundEffect.Secret);
-	}
-
-	public void Visit(int place)
-	{
-		if (Playing)
-		{
-			_game.World.Visit(place);
-		}
-	}
-
-	public void Choose(int item)
-	{
-		if (Playing)
-		{
-			_game.World.Menu.SelectItem((ItemSlot)item);
-			_game.Sound.PlayEffect(SoundEffect.Cursor);
-		}
-	}
+    public void Choose(int item)
+    {
+        if (!Playing)
+            return;
+        _game.World.Menu.SelectItem((ItemSlot)item);
+        _game.Sound.PlayEffect(SoundEffect.Cursor);
+    }
 }

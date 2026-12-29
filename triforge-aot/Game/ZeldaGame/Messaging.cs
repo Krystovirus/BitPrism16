@@ -185,10 +185,14 @@ public static partial class Messaging
     };
     private static readonly byte[] kOverworldMapData = { 0x79, 0x6e, 0x6f, 0x6d, 0x7c, 0x6c, 0x7f };
     private static readonly byte[] kBirdTravel_tab1 = { 0x7f, 0x79, 0x6c, 0x6d, 0x6e, 0x6f, 0x7c, 0x7d };
-    private static readonly byte[] kBirdTravel_x_lo = { 0x80, 0xcf, 0x10, 0xb8, 0x30, 0x70, 0x70, 0xf0 };
-    private static readonly byte[] kBirdTravel_x_hi = { 6, 0xc, 2, 8, 0xf, 0, 7, 0xe };
-    private static readonly byte[] kBirdTravel_y_lo = { 0x5b, 0x98, 0xc0, 0x20, 0x50, 0xb0, 0x30, 0x80 };
-    private static readonly byte[] kBirdTravel_y_hi = { 3, 5, 7, 0xb, 0xb, 0xf, 0xf, 0xf };
+    private static byte[] kBirdTravel_x_lo => VersionTables.Bytes("kBirdTravel_x_lo", kBirdTravel_x_lo_Own);
+    private static readonly byte[] kBirdTravel_x_lo_Own = { 0x80, 0xcf, 0x10, 0xb8, 0x30, 0x70, 0x70, 0xf0 };
+    private static byte[] kBirdTravel_x_hi => VersionTables.Bytes("kBirdTravel_x_hi", kBirdTravel_x_hi_Own);
+    private static readonly byte[] kBirdTravel_x_hi_Own = { 6, 0xc, 2, 8, 0xf, 0, 7, 0xe };
+    private static byte[] kBirdTravel_y_lo => VersionTables.Bytes("kBirdTravel_y_lo", kBirdTravel_y_lo_Own);
+    private static readonly byte[] kBirdTravel_y_lo_Own = { 0x5b, 0x98, 0xc0, 0x20, 0x50, 0xb0, 0x30, 0x80 };
+    private static byte[] kBirdTravel_y_hi => VersionTables.Bytes("kBirdTravel_y_hi", kBirdTravel_y_hi_Own);
+    private static readonly byte[] kBirdTravel_y_hi_Own = { 3, 5, 7, 0xb, 0xb, 0xf, 0xf, 0xf };
 
     /// <summary>port: the flute map's 8 places drawn (world pixels [x, y] each) as the game data has them (the GD Editor's, from its database); null: the game's.</summary>
     public static int[][] FluteIcons;
@@ -198,20 +202,34 @@ public static partial class Messaging
     private static readonly byte[] kPendantBitMask = { 4, 1, 2 };
     private static readonly byte[] kCrystalBitMask = { 2, 0x40, 8, 0x20, 1, 4, 0x10 };
 
-    private static readonly ushort[] kOwMapCrystal0_x = { 0x7ff, 0x2c0, 0xd00, 0xf31, 0x6d, 0x7e0, 0xf40, 0xf40, 0x8dc };
-    private static readonly ushort[] kOwMapCrystal0_y = { 0x730, 0x6a0, 0x710, 0x620, 0x70, 0x640, 0x620, 0x620, 0x30 };
-    private static readonly ushort[] kOwMapCrystal1_x = { 0xff00, 0xff00, 0xff00, 0x8d0, 0xff00, 0xff00, 0xff00, 0x82, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal1_y = { 0xff00, 0xff00, 0xff00, 0x80, 0xff00, 0xff00, 0xff00, 0xb0, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal2_x = { 0xff00, 0xff00, 0xff00, 0x108, 0xff00, 0xff00, 0xff00, 0xf11, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal2_y = { 0xff00, 0xff00, 0xff00, 0xd70, 0xff00, 0xff00, 0xff00, 0x103, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal3_x = { 0xff00, 0xff00, 0xff00, 0x6d, 0xff00, 0xff00, 0xff00, 0x1d0, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal3_y = { 0xff00, 0xff00, 0xff00, 0x70, 0xff00, 0xff00, 0xff00, 0x780, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal4_x = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0x100, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal4_y = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xca0, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal5_x = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xca0, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal5_y = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xda0, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal6_x = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0x759, 0xff00 };
-    private static readonly ushort[] kOwMapCrystal6_y = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xed0, 0xff00 };
+    private static ushort[] kOwMapCrystal0_x => VersionTables.Words("kOwMapCrystal0_x", kOwMapCrystal0_x_Own);
+    private static readonly ushort[] kOwMapCrystal0_x_Own = { 0x7ff, 0x2c0, 0xd00, 0xf31, 0x6d, 0x7e0, 0xf40, 0xf40, 0x8dc };
+    private static ushort[] kOwMapCrystal0_y => VersionTables.Words("kOwMapCrystal0_y", kOwMapCrystal0_y_Own);
+    private static readonly ushort[] kOwMapCrystal0_y_Own = { 0x730, 0x6a0, 0x710, 0x620, 0x70, 0x640, 0x620, 0x620, 0x30 };
+    private static ushort[] kOwMapCrystal1_x => VersionTables.Words("kOwMapCrystal1_x", kOwMapCrystal1_x_Own);
+    private static readonly ushort[] kOwMapCrystal1_x_Own = { 0xff00, 0xff00, 0xff00, 0x8d0, 0xff00, 0xff00, 0xff00, 0x82, 0xff00 };
+    private static ushort[] kOwMapCrystal1_y => VersionTables.Words("kOwMapCrystal1_y", kOwMapCrystal1_y_Own);
+    private static readonly ushort[] kOwMapCrystal1_y_Own = { 0xff00, 0xff00, 0xff00, 0x80, 0xff00, 0xff00, 0xff00, 0xb0, 0xff00 };
+    private static ushort[] kOwMapCrystal2_x => VersionTables.Words("kOwMapCrystal2_x", kOwMapCrystal2_x_Own);
+    private static readonly ushort[] kOwMapCrystal2_x_Own = { 0xff00, 0xff00, 0xff00, 0x108, 0xff00, 0xff00, 0xff00, 0xf11, 0xff00 };
+    private static ushort[] kOwMapCrystal2_y => VersionTables.Words("kOwMapCrystal2_y", kOwMapCrystal2_y_Own);
+    private static readonly ushort[] kOwMapCrystal2_y_Own = { 0xff00, 0xff00, 0xff00, 0xd70, 0xff00, 0xff00, 0xff00, 0x103, 0xff00 };
+    private static ushort[] kOwMapCrystal3_x => VersionTables.Words("kOwMapCrystal3_x", kOwMapCrystal3_x_Own);
+    private static readonly ushort[] kOwMapCrystal3_x_Own = { 0xff00, 0xff00, 0xff00, 0x6d, 0xff00, 0xff00, 0xff00, 0x1d0, 0xff00 };
+    private static ushort[] kOwMapCrystal3_y => VersionTables.Words("kOwMapCrystal3_y", kOwMapCrystal3_y_Own);
+    private static readonly ushort[] kOwMapCrystal3_y_Own = { 0xff00, 0xff00, 0xff00, 0x70, 0xff00, 0xff00, 0xff00, 0x780, 0xff00 };
+    private static ushort[] kOwMapCrystal4_x => VersionTables.Words("kOwMapCrystal4_x", kOwMapCrystal4_x_Own);
+    private static readonly ushort[] kOwMapCrystal4_x_Own = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0x100, 0xff00 };
+    private static ushort[] kOwMapCrystal4_y => VersionTables.Words("kOwMapCrystal4_y", kOwMapCrystal4_y_Own);
+    private static readonly ushort[] kOwMapCrystal4_y_Own = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xca0, 0xff00 };
+    private static ushort[] kOwMapCrystal5_x => VersionTables.Words("kOwMapCrystal5_x", kOwMapCrystal5_x_Own);
+    private static readonly ushort[] kOwMapCrystal5_x_Own = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xca0, 0xff00 };
+    private static ushort[] kOwMapCrystal5_y => VersionTables.Words("kOwMapCrystal5_y", kOwMapCrystal5_y_Own);
+    private static readonly ushort[] kOwMapCrystal5_y_Own = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xda0, 0xff00 };
+    private static ushort[] kOwMapCrystal6_x => VersionTables.Words("kOwMapCrystal6_x", kOwMapCrystal6_x_Own);
+    private static readonly ushort[] kOwMapCrystal6_x_Own = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0x759, 0xff00 };
+    private static ushort[] kOwMapCrystal6_y => VersionTables.Words("kOwMapCrystal6_y", kOwMapCrystal6_y_Own);
+    private static readonly ushort[] kOwMapCrystal6_y_Own = { 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xff00, 0xed0, 0xff00 };
     /// <summary>
     /// port: the world map's marks as the game data has them (the GD Editor's, from its database): for each step of the
     /// story (savegame_map_icons_indicator, 0-8) its 7 marks, [x, y, icon] each (world pixels; icon: kOwMapCrystal*_tab's
@@ -280,7 +298,7 @@ public static partial class Messaging
     };
 
     /// <summary>The health Link comes back with (port: no more than he may have, GameFaults.ThreeHeartsAtLeast).</summary>
-    internal static byte HealthAfterDeath() => link_health_capacity < 0x18 && GameFaults.Corrected(GameFaults.ThreeHeartsAtLeast)
+    internal static byte HealthAfterDeath() => ParallelWorlds.On ? link_health_capacity : link_health_capacity < 0x18 && GameFaults.Corrected(GameFaults.ThreeHeartsAtLeast)
         ? (byte)(link_health_capacity < 0x10 ? 8 : 0x10) : kHealthAfterDeath[link_health_capacity >> 3];
 
     private static readonly byte[] kLocationMenuStartPos = { 0, 1, 6 };
@@ -857,7 +875,7 @@ public static partial class Messaging
         else if (i != 0xff)
             Set_link_keys_earned_per_dungeon(((i == 2 ? 0 : i)) >> 1, link_num_keys);
         Sprite.Sprite_ResetAll();
-        if (death_var2 == 0xffff && (((enhanced_features0 & Features.kFeatures0_MiscBugFixes) == 0) || count_as_death))
+        if (death_var2 == 0xffff && !(ParallelWorlds.On && subsubmodule_index == 2) && (((enhanced_features0 & Features.kFeatures0_MiscBugFixes) == 0) || count_as_death))
             death_save_counter++;
         death_var5++;
         if (subsubmodule_index != 1)
@@ -884,7 +902,7 @@ public static partial class Messaging
                 if (savegame_is_darkworld != 0)
                     dungeon_room_index = 32;
             }
-            if (GameHost.StoryAnswer(GameHost.kStorySaveOnDeath, sram_progress_indicator != 0))
+            if (GameHost.StoryAnswer(GameHost.kStorySaveOnDeath, sram_progress_indicator != 0 || ParallelWorlds.On))   // (09:F5D8)
             {
                 if (subsubmodule_index == 0)
                     SaveGameFile();
@@ -903,7 +921,7 @@ public static partial class Messaging
         }
         else
         {
-            if (GameHost.StoryAnswer(GameHost.kStorySaveOnDeath, sram_progress_indicator != 0))
+            if (GameHost.StoryAnswer(GameHost.kStorySaveOnDeath, sram_progress_indicator != 0 || ParallelWorlds.On))
                 SaveGameFile();
             TM_copy = 16;
             player_is_indoors = 0;
@@ -1214,6 +1232,8 @@ public static partial class Messaging
             {
                 if ((enhanced_features0 & Features.kFeatures0_CancelBirdTravel) != 0)
                     some_menu_ctr = joypad1L_last;
+                if (ParallelWorlds.On && joypad1H_last == 0x80)
+                    some_menu_ctr = 0x40;   // (21:FBA0: B alone leaves the map, Link stays)
                 overworld_map_state++;
                 return;
             }
@@ -1225,8 +1245,13 @@ public static partial class Messaging
         if ((filtered_joypad_H & 10) != 0) { Set_birdtravel_var1(0, (byte)(Get_birdtravel_var1(0) - 1)); sound_effect_2 = 32; }
         if ((filtered_joypad_H & 5) != 0) { Set_birdtravel_var1(0, (byte)(Get_birdtravel_var1(0) + 1)); sound_effect_2 = 32; }
         Set_birdtravel_var1(0, (byte)(Get_birdtravel_var1(0) & 7));
-        if ((frame_counter & 0x10) != 0 && WorldMap_CalculateOamCoordinates(out pt))
-            WorldMap_AddSprite(16, 2, 0x3e, 0, (ushort)(pt.x - 4), (ushort)(pt.y - 4));
+        if ((ParallelWorlds.On || (frame_counter & 0x10) != 0) && WorldMap_CalculateOamCoordinates(out pt))
+        {
+            if ((frame_counter & 0x10) != 0)
+                WorldMap_AddSprite(16, 2, 0x3e, 0, (ushort)(pt.x - 4), (ushort)(pt.y - 4));
+            else
+                WorldMap_AddSprite(16, 0, 0x38, 0x7e, pt.x, pt.y);   // (21:FBE0: his place is marked between the blinks of his head)
+        }
         ushort ybak = link_y_coord_spexit;
         ushort xbak = link_x_coord_spexit;
         for (int i = 7; i >= 0; i--)
@@ -2572,6 +2597,7 @@ public static partial class Messaging
 
     private static void Text_LoadCharacterBuffer()
     {
+        if (ParallelWorlds.On) ParallelWorlds.MessageStarts();
         MemBlk dictionary = FindIndexInMemblk(Env.dialogue_blk, 0);
         MemBlk dialogue = FindIndexInMemblk(Env.dialogue_blk, 1);
         byte[] custom = GameHost.Story.CustomMessageText(dialogue_message_index);
@@ -2788,6 +2814,7 @@ public static partial class Messaging
 
     private static void RenderText_Draw_Finish()
     {
+        if (ParallelWorlds.On) ParallelWorlds.MessageEnds();
         RenderText_DrawBorderInitialize();
         Set_vram_upload_data(0, swap16(text_msgbox_topleft_copy));
         Set_vram_upload_data(1, 0x2E42);
@@ -3171,6 +3198,8 @@ public static partial class Messaging
         which_entrance = 0;
         nmi_disable_core_updates = 0;
         hud_palette = 0;
+        if (ParallelWorlds.On)
+            link_health_current = link_health_capacity;   // (07:FEA0)
     }
 
     // ========== Display Select Menu ==========

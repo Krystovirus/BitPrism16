@@ -26,8 +26,8 @@ public static partial class SpriteMain
         if (Sprite_ReturnIfInactive(k))
             return;
         if (((k ^ frame_counter) & 3) == 0 &&
-            (ushort)(link_x_coord - cur_sprite_x + 8) < 16 &&
-            (ushort)(link_y_coord - cur_sprite_y + 16) < 16)
+            (ushort)(SpriteAim.LinkX - cur_sprite_x + 8) < 16 &&
+            (ushort)(SpriteAim.LinkY - cur_sprite_y + 16) < 16)
         {
             Sprite_AttemptDamageToLinkPlusRecoil(k);
         }
@@ -394,6 +394,7 @@ public static partial class SpriteMain
         if (link_incapacitated_timer == 0 && Sprite.Sprite_CheckDamageToLink(k))
         {
             Player.Link_CancelDash();
+            SpriteAim.End();   // port: mods, away from Link
             var pt = Sprite.Sprite_ProjectSpeedTowardsLink(k, 0x28);
             link_actual_vel_y = (byte)pt.y;
             link_actual_vel_x = (byte)pt.x;
@@ -447,10 +448,19 @@ public static partial class SpriteMain
     {
         if (sprite_delay_aux1[k] == 0)
             return false;
+        if (ParallelWorlds.On)
+            return true;   // (1D:8EFB: he only stands still)
         sprite_graphics[k] = 15;
         Ganon_EnableInvincibility(k);
         Sprite.Sprite_CheckDamageToAndFromLink(k);
         return true;
+    }
+
+    /// <summary>Sprite_D6_Ganon's health while his bats fly: no hit takes more (1D:9207, 924C, 9293: lower in Parallel Worlds).</summary>
+    private static void Ganon_KeepsForTheBats(int k)
+    {
+        int least = ParallelWorlds.On ? 0x60 : 160;
+        if (sprite_health[k] <= least) sprite_health[k] = (byte)least;
     }
 
     /// <summary>Sprite_D6_Ganon's torches going out (sprite_delay_aux2).</summary>
@@ -478,7 +488,7 @@ public static partial class SpriteMain
             sprite_graphics[k] = kGanon_GfxB[sprite_D[k]];
         }
 
-        if (byte_7E04C5 == 2 && byte_7E04C5 != sprite_room[k])
+        if (byte_7E04C5 == 2 && byte_7E04C5 != sprite_room[k] && !ParallelWorlds.On)   // (1D:8EE7: no blink when the torches burn again)
             sprite_delay_aux1[k] = 64;
 
         sprite_room[k] = byte_7E04C5;
@@ -603,7 +613,7 @@ public static partial class SpriteMain
                     Ganon_SelectWarpLocation(k, 5);
                 break;
             case 13:
-                sprite_health[k] = 100;
+                sprite_health[k] = (byte)(ParallelWorlds.On ? 0xc4 : 100);   // (1D:94F6)
                 goto case 5;
             case 5:
             case 10:
@@ -620,6 +630,8 @@ public static partial class SpriteMain
                         sprite_ai_state[k] = 2;
                         sprite_delay_main[k] = 32;
                     }
+                    else if (ParallelWorlds.On)
+                        (sprite_ai_state[k], sprite_delay_main[k]) = ParallelWorlds.GanonAfterWarp(sprite_health[k]);
                     else if (sprite_health[k] >= 161)
                     {
                         sprite_ai_state[k] = 11;
@@ -668,7 +680,7 @@ public static partial class SpriteMain
                 if (sprite_health[k] < 209) sprite_health[k] = 208;
                 if (sprite_delay_main[k] == 0)
                 {
-                    if (sprite_health[k] >= 209)
+                    if (sprite_health[k] >= 209 && !ParallelWorlds.On)   // (1D:92B5: always on to the bats)
                     {
                         sprite_ai_state[k] = 1;
                         sprite_delay_main[k] = 128;
@@ -685,7 +697,7 @@ public static partial class SpriteMain
                 }
                 break;
             case 7:
-                if (sprite_health[k] < 161) sprite_health[k] = 160;
+                Ganon_KeepsForTheBats(k);
                 overlord_x_lo[2] = 40;
                 if (sprite_delay_main[k] == 0)
                 {
@@ -704,7 +716,7 @@ public static partial class SpriteMain
             {
                 ReadOnlySpan<sbyte> kGanon_Tab2 = [0, 0, 0, 0, -1, -1, -2, -1, 0, 0, 0, 0, 1, 2, 1, 1];
                 ReadOnlySpan<byte> kGanon_Delay8 = [0x10, 0x30, 0x50, 0x70, 0x90, 0xb0, 0xd0, 0xbd];
-                if (sprite_health[k] < 161) sprite_health[k] = 160;
+                Ganon_KeepsForTheBats(k);
                 if (sprite_delay_main[k] == 0)
                 {
                     sprite_ai_state[k] = 9;
@@ -725,7 +737,7 @@ public static partial class SpriteMain
                 break;
             }
             case 9:
-                if (sprite_health[k] < 161) sprite_health[k] = 160;
+                Ganon_KeepsForTheBats(k);
                 if (sprite_delay_main[k] == 0)
                     Ganon_SelectWarpLocation(k, 10);
                 else
@@ -823,7 +835,7 @@ public static partial class SpriteMain
                         if (sprite_anim_clock[k] >= 4)
                         {
                             Ganon_SelectWarpLocation(k, 10);
-                            sprite_health[k] = 96;
+                            sprite_health[k] = (byte)(ParallelWorlds.On ? 0xc0 : 96);   // (1D:906F)
                             sprite_delay_aux2[k] = 224;
                             dialogue_message_index = 0x170;
                             Sprite.Sprite_ShowMessageMinimal();
@@ -1422,8 +1434,8 @@ public static partial class SpriteMain
     {
         if ((sprite_delay_aux4[k] | sprite_F[k]) == 0)
             Sprite.Sprite_CheckDamageToAndFromLink(k);
-        if ((ushort)(link_x_coord - cur_sprite_x + 14) < 28 &&
-            (ushort)(link_y_coord - cur_sprite_y) < 28 &&
+        if ((ushort)(SpriteAim.LinkX - cur_sprite_x + 14) < 28 &&
+            (ushort)(SpriteAim.LinkY - cur_sprite_y) < 28 &&
             (countdown_for_blink | link_disable_sprite_damage) == 0)
         {
             link_auxiliary_state = 1;
@@ -1981,11 +1993,12 @@ public static partial class SpriteMain
     static void Trinexx_HandleShellCollision(int k) {
         ushort x = (ushort)(sprite_A[k] | sprite_B[k] << 8);
         ushort y = (ushort)(sprite_C[k] | sprite_G[k] << 8);
-        if ((ushort)(x - link_x_coord + 40) < 80 && (ushort)(y - link_y_coord + 16) < 64 &&
+        if ((ushort)(x - SpriteAim.LinkX + 40) < 80 && (ushort)(y - SpriteAim.LinkY + 16) < 64 &&
             (countdown_for_blink | link_disable_sprite_damage) == 0) {
             link_auxiliary_state = 1;
             link_give_damage = 8;
             link_incapacitated_timer = 16;
+            SpriteAim.End();   // port: mods, away from Link
             var pt = Sprite_ProjectSpeedTowardsLink(k, 32);
             link_actual_vel_x = pt.x;
             link_actual_vel_y = pt.y;
@@ -3007,7 +3020,7 @@ public static partial class SpriteMain
 
         if (Sprite_ReturnIfInactive(k))
             return;
-        t = kHelmasaurKing_Tab1[sprite_health[k] >> 2];
+        t = kHelmasaurKing_Tab1[Math.Min(sprite_health[k] >> 2, kHelmasaurKing_Tab1.Length - 1)];   // (a mod may give him more health than the 48 the table is for)
         sprite_C[k] = (byte)t;
         if (t == 3) {
             if (t != sprite_E[k]) {
@@ -3161,7 +3174,8 @@ public static partial class SpriteMain
 
     static void HelmasaurKing_ExplodeMask(int k) {  // 9e848c
         for (int j = 1; j < 16; j++)
-            sprite_state[j] = 0;
+            if (j != k)   // (the game's own is always 0; a mod's or a shuffled one may be any)
+                sprite_state[j] = 0;
         tmp_counter = 7;
         do {
             HelmasaurKing_SpawnMaskDebris(k);
@@ -3219,6 +3233,7 @@ public static partial class SpriteMain
         if (Sprite.CheckIfHitBoxesOverlap(ref hb)) {
             sprite_health[k]--;
             sound_effect_2 = 0x21;
+            SpriteAim.End();   // port: mods, away from Link
             var pt = Sprite_ProjectSpeedTowardsLink(k, 0x30);
             link_actual_vel_y = (byte)pt.y;
             link_actual_vel_x = (byte)pt.x;
@@ -3234,8 +3249,8 @@ public static partial class SpriteMain
 
     static void HelmasaurKing_AttemptDamage(int k) {
         if ((frame_counter & 7) == 0 &&
-            (ushort)(link_x_coord - cur_sprite_x + 36) < 72 &&
-            (ushort)(link_y_coord - cur_sprite_y + 40) < 64)
+            (ushort)(SpriteAim.LinkX - cur_sprite_x + 36) < 72 &&
+            (ushort)(SpriteAim.LinkY - cur_sprite_y + 40) < 64)
             Sprite_AttemptDamageToLinkPlusRecoil(k);
     }
 
@@ -3399,8 +3414,8 @@ public static partial class SpriteMain
 
             if (countdown_for_blink == 0 && sprite_anim_clock[k] != 0)
             {
-                if ((byte)(link_x_coord - BG2HOFS_copy2 - x + 12) < 24 &&
-                    (byte)(link_y_coord - BG2VOFS_copy2 + 8 - y + 8) < 16)
+                if ((byte)(SpriteAim.LinkX - BG2HOFS_copy2 - x + 12) < 24 &&
+                    (byte)(SpriteAim.LinkY - BG2VOFS_copy2 + 8 - y + 8) < 16)
                 {
                     is_hit = true;
                     link_actual_vel_x = 0;
@@ -4251,7 +4266,7 @@ public static partial class SpriteMain
         if (--sprite_head_dir[k] != 0)
             return;
         sprite_head_dir[k] = 0x40;
-        if (GameHost.Enemies.MothulaHasNoSpikes())   // port: a mod's arena without the spikes
+        if (GameHost.Enemies.MothulaHasNoSpikes() || ParallelWorlds.On && (byte)dungeon_room_index != 0x29)   // (1E:C094)   // port: a mod's arena without the spikes
             return;
         int j = Sprite.Sprite_SpawnDynamically(k, 0x8a, out SpriteSpawnInfo info);
         if (j < 0)

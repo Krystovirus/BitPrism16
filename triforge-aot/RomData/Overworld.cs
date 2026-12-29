@@ -150,7 +150,13 @@ internal static class Overworld
             y.Sprites["Sprites.SecondPart"] = new SpriteStage { Info = Info(2), Sprites = DecodeSprites(L.OwSpritesSecondPart) };
         }
         else if (area < 144)
+        {
             y.Sprites["Sprites"] = new SpriteStage { Info = Info(2), Sprites = DecodeSprites(L.OwSpritesSecondPart) };
+            // (one list for the whole game in the versions of the normal game; Parallel Worlds has King Zora in area 80 only before Agahnim's fall)
+            var first = DecodeSprites(L.OwSpritesFirstPart);
+            if (!first.SequenceEqual(y.Sprites["Sprites"].Sprites))
+                y.Sprites["Sprites.FirstPart"] = new SpriteStage { Info = Info(1), Sprites = first };
+        }
         return y;
     }
 
@@ -540,6 +546,35 @@ internal static class Overworld
         DoSpriteRange(0, 64, "Sprites.FirstPart", new[] { 1 }, 1);
         DoSpriteRange(0, 64, "Sprites.SecondPart", new[] { 2 }, 2);
         DoSpriteRange(64, 144, "Sprites", new[] { 1, 2 }, 3);
+        foreach (var (i, y) in loaded)
+            if (i >= 64 && i < 144 && y.Sprites.TryGetValue("Sprites.FirstPart", out var first))   // (a list of its own before Agahnim's fall)
+            {
+                sprOffs[144 + i] = first.Sprites.Count > 0 ? sprites.Count : 0;
+                foreach (var e in first.Sprites)
+                {
+                    sprites.Add(e.Y);
+                    sprites.Add(e.X);
+                    sprites.Add(spriteRev[e.Name]);
+                }
+                if (first.Sprites.Count > 0) sprites.Add(0xff);
+            }
+
+        // the places a hack leaves out (their area 0xFFFF, or no area's: only its tables have such ones): kept, never found
+        void LeftOut(List<int?> key, params List<int?>[] rest)
+        {
+            for (int i = 0; i < key.Count; i++)
+                if (key[i] == null)
+                {
+                    key[i] = 0xffff;
+                    foreach (var a in rest)
+                        a[i] ??= 0;
+                }
+        }
+        LeftOut(bScreen, bLoad, bScrollX, bScrollY, bLinkX, bLinkY, bCamX, bCamY, bUnk1, bUnk3);
+        LeftOut(whirl);
+        LeftOut(eArea, ePos, eId);
+        LeftOut(hArea, hPos, hEnt);
+        LeftOut(xRooms, xScreen, xLoad, xScrollX, xScrollY, xX, xY, xCamX, xCamY, xUnk1, xUnk3);
 
         foreach (var a in arrs)
         {

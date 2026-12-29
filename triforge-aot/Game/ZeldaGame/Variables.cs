@@ -920,7 +920,7 @@ public static partial class Ram
     public static byte link_item_flute { get => g_ram[0xF34C]; set => g_ram[0xF34C] = value; }
     public static byte link_item_bug_net { get => g_ram[0xF34D]; set => g_ram[0xF34D] = value; }
     public static byte link_item_book_of_mudora { get => g_ram[0xF34E]; set => g_ram[0xF34E] = value; }
-    public static byte link_item_bottle_index { get => g_ram[0xF34F]; set => g_ram[0xF34F] = value; }
+    public static byte link_item_bottle_index { get => g_ram[GameCode.BottleIndexAt]; set => g_ram[GameCode.BottleIndexAt] = value; }   // port: a version keeps it elsewhere (0xF34F in the C)
     public static byte link_item_cane_somaria { get => g_ram[0xF350]; set => g_ram[0xF350] = value; }
     public static byte link_item_cane_byrna { get => g_ram[0xF351]; set => g_ram[0xF351] = value; }
     public static byte link_item_cape { get => g_ram[0xF352]; set => g_ram[0xF352] = value; }
@@ -1496,22 +1496,23 @@ public static partial class Ram
     public static void Set_ancilla_R(int i, byte v) => ancilla_R[i] = v;
     public static byte Get_dung_some_subpixel(int i) => g_ram[0x41C + i];
     public static void Set_dung_some_subpixel(int i, byte v) => g_ram[0x41C + i] = v;
-    public static byte Get_dung_torch_timers(int i) => g_ram[0x4F0 + i];
-    public static void Set_dung_torch_timers(int i, byte v) => g_ram[0x4F0 + i] = v;
+    // (port: a mod's room's objects and torches 16+ are ObjectSlots')
+    public static byte Get_dung_torch_timers(int i) => i >= 16 ? ObjectSlots.GetTimer(i) : g_ram[0x4F0 + i];
+    public static void Set_dung_torch_timers(int i, byte v) { if (i >= 16) ObjectSlots.SetTimer(i, v); else g_ram[0x4F0 + i] = v; }
     public static ushort Get_dung_replacement_tile_state(int i) => BitConverter.ToUInt16(g_ram, 0x500 + i * 2);
     public static void Set_dung_replacement_tile_state(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x500 + i * 2), v);
-    public static ushort Get_dung_object_pos_in_objdata(int i) => BitConverter.ToUInt16(g_ram, 0x520 + i * 2);
-    public static void Set_dung_object_pos_in_objdata(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x520 + i * 2), v);
-    public static ushort Get_dung_object_tilemap_pos(int i) => BitConverter.ToUInt16(g_ram, 0x540 + i * 2);
-    public static void Set_dung_object_tilemap_pos(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x540 + i * 2), v);
-    public static ushort Get_replacement_tilemap_UL(int i) => BitConverter.ToUInt16(g_ram, 0x560 + i * 2);
-    public static void Set_replacement_tilemap_UL(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x560 + i * 2), v);
-    public static ushort Get_replacement_tilemap_LL(int i) => BitConverter.ToUInt16(g_ram, 0x580 + i * 2);
-    public static void Set_replacement_tilemap_LL(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x580 + i * 2), v);
-    public static ushort Get_replacement_tilemap_UR(int i) => BitConverter.ToUInt16(g_ram, 0x5A0 + i * 2);
-    public static void Set_replacement_tilemap_UR(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x5A0 + i * 2), v);
-    public static ushort Get_replacement_tilemap_LR(int i) => BitConverter.ToUInt16(g_ram, 0x5C0 + i * 2);
-    public static void Set_replacement_tilemap_LR(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x5C0 + i * 2), v);
+    public static ushort Get_dung_object_pos_in_objdata(int i) => i >= 16 ? ObjectSlots.Get(ObjectSlots.Word.Source, i) : BitConverter.ToUInt16(g_ram, 0x520 + i * 2);
+    public static void Set_dung_object_pos_in_objdata(int i, ushort v) { if (i >= 16) ObjectSlots.Set(ObjectSlots.Word.Source, i, v); else BitConverter.TryWriteBytes(g_ram.AsSpan(0x520 + i * 2), v); }
+    public static ushort Get_dung_object_tilemap_pos(int i) => i >= 16 ? ObjectSlots.Get(ObjectSlots.Word.Place, i) : BitConverter.ToUInt16(g_ram, 0x540 + i * 2);
+    public static void Set_dung_object_tilemap_pos(int i, ushort v) { if (i >= 16) ObjectSlots.Set(ObjectSlots.Word.Place, i, v); else BitConverter.TryWriteBytes(g_ram.AsSpan(0x540 + i * 2), v); }
+    public static ushort Get_replacement_tilemap_UL(int i) => i >= 16 ? ObjectSlots.Get(ObjectSlots.Word.UpperLeft, i) : BitConverter.ToUInt16(g_ram, 0x560 + i * 2);
+    public static void Set_replacement_tilemap_UL(int i, ushort v) { if (i >= 16) ObjectSlots.Set(ObjectSlots.Word.UpperLeft, i, v); else BitConverter.TryWriteBytes(g_ram.AsSpan(0x560 + i * 2), v); }
+    public static ushort Get_replacement_tilemap_LL(int i) => i >= 16 ? ObjectSlots.Get(ObjectSlots.Word.LowerLeft, i) : BitConverter.ToUInt16(g_ram, 0x580 + i * 2);
+    public static void Set_replacement_tilemap_LL(int i, ushort v) { if (i >= 16) ObjectSlots.Set(ObjectSlots.Word.LowerLeft, i, v); else BitConverter.TryWriteBytes(g_ram.AsSpan(0x580 + i * 2), v); }
+    public static ushort Get_replacement_tilemap_UR(int i) => i >= 16 ? ObjectSlots.Get(ObjectSlots.Word.UpperRight, i) : BitConverter.ToUInt16(g_ram, 0x5A0 + i * 2);
+    public static void Set_replacement_tilemap_UR(int i, ushort v) { if (i >= 16) ObjectSlots.Set(ObjectSlots.Word.UpperRight, i, v); else BitConverter.TryWriteBytes(g_ram.AsSpan(0x5A0 + i * 2), v); }
+    public static ushort Get_replacement_tilemap_LR(int i) => i >= 16 ? ObjectSlots.Get(ObjectSlots.Word.LowerRight, i) : BitConverter.ToUInt16(g_ram, 0x5C0 + i * 2);
+    public static void Set_replacement_tilemap_LR(int i, ushort v) { if (i >= 16) ObjectSlots.Set(ObjectSlots.Word.LowerRight, i, v); else BitConverter.TryWriteBytes(g_ram.AsSpan(0x5C0 + i * 2), v); }
     public static ushort Get_pushedblocks_x_hi(int i) => BitConverter.ToUInt16(g_ram, 0x5E0 + i * 2);
     public static void Set_pushedblocks_x_hi(int i, ushort v) => BitConverter.TryWriteBytes(g_ram.AsSpan(0x5E0 + i * 2), v);
     public static ushort Get_pushedblocks_x_lo(int i) => BitConverter.ToUInt16(g_ram, 0x5E4 + i * 2);

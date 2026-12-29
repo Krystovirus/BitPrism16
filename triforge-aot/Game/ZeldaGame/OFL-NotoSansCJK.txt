@@ -1,0 +1,8 @@
+© 2014-2021 Adobe (http://www.adobe.com/).
+
+Noto Sans CJK SC glyph subset used for keyboard and label UI.
+
+Verified source TTC SHA-256: 39FB47C543DA50618AB99E8B9E5529E54566BDBEF41719308165975F627D5C93.
+
+Licensed under the SIL Open Font License 1.1.
+Full license text: src/Triforge/Content/Fonts/OFL-Noto.txt.

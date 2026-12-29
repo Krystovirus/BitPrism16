@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using static Triforge.ZeldaGame.Ram;
 
 namespace Triforge.ZeldaGame;
@@ -73,6 +74,25 @@ public static class ExtWalk
 
     /// <summary>Sprite k's way forgotten (another sprite takes the slot).</summary>
     public static void Forget(int k) => s_walks[k] = null;
+
+    /// <summary>The ways followed now, for a state: a walker goes on as it would have.</summary>
+    public static List<int[]> Keep()
+    {
+        List<int[]> kept = null;
+        for (int k = 0; k < s_walks.Length; k++)
+            if (s_walks[k] is { } w && sprite_state[k] != 0 && w.Type == sprite_type[k])
+                (kept ??= new()).Add(new[] { k, w.Type, w.At, w.Whole ? 1 : 0, w.GoalX, w.GoalY, w.Age, w.X, w.Y, w.Still }.Concat(w.Way).ToArray());
+        return kept;
+    }
+
+    /// <summary>The ways of a state put back; the others are looked for anew.</summary>
+    public static void PutBack(List<int[]> kept)
+    {
+        Array.Clear(s_walks);
+        foreach (var v in kept ?? new())
+            if (v.Length >= 10 && (uint)v[0] < (uint)s_walks.Length)
+                s_walks[v[0]] = new Walk { Type = (byte)v[1], At = v[2], Whole = v[3] != 0, GoalX = v[4], GoalY = v[5], Age = v[6], X = v[7], Y = v[8], Still = v[9], Way = v[10..] };
+    }
 
     private static bool AtEnd(Walk w, int x, int y, int near) =>
         w.At + 2 >= w.Way.Length && w.Way.Length != 0 && Math.Abs(w.Way[^2] - x) <= near && Math.Abs(w.Way[^1] - y) <= near;

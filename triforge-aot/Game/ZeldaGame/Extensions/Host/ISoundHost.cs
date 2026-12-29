@@ -20,4 +20,6 @@ public interface ISoundHost
     bool FanfaresAreShort { get; }
     /// <summary>The sound effects in another order (<see cref="EffectTables"/>), null: the game's.</summary>
     EffectTables Effects { get; }
+    /// <summary>The game sends a sound effect to its channel (1, 2), the value as in sound_effect_1 / _2: the one to send instead, 0 none.</summary>
+    byte EffectSent(int channel, byte value);
 }

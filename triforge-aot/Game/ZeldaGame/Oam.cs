@@ -36,6 +36,9 @@ public static class Oam
         Ram.g_ram[bytewise_extended_oam + ((oam - oam_buf) >> 2)] = (byte)(big | (x >> 8 & 1));
     }
 
+    /// <summary>The picture may be wider than the console's 256 pixels: what compares places by their last 8 bits is wrong there.</summary>
+    public static bool WideView => ZeldaRtl.Env.ppu is { spriteWrapCentered: true };
+
     /// <summary>
     /// Port customisation (wide view): true when a sprite tile at screen x (16-bit, relative to BG2HOFS) is well
     /// outside the visible picture. The OAM only keeps 9 bits of x, so such a tile could otherwise wrap around

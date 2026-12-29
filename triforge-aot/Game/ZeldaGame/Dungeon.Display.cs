@@ -283,9 +283,7 @@ public static partial class Dungeon
 
     public static void LayerEffect_InvisibleFloor()
     {
-        int count = 0;
-        for (int i = 0; i < 16; i++)
-            count += (Get_dung_object_tilemap_pos(i) & 0x8000) != 0 ? 1 : 0;
+        int count = ObjectSlots.BurningTorches();
 
         ushort x = 0x2940, y = 0x4e60;
         if (count == 0 && !GameHost.World.InvisibleFloorsShown) x = y = 0;   // port: a mod that sees them
@@ -303,9 +301,7 @@ public static partial class Dungeon
 
     public static void LayerEffect_Ganon()
     {
-        int count = 0;
-        for (int i = 0; i < 16; i++)
-            count += (Get_dung_object_tilemap_pos(i) & 0x8000) != 0 ? 1 : 0;
+        int count = ObjectSlots.BurningTorches();
 
         byte_7E04C5 = (byte)count;
         if (count == 0)

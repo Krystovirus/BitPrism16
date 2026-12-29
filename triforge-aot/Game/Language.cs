@@ -57,10 +57,13 @@ internal static class Language
     /// <summary>The one for the system's language ("pt-BR", else "pt", else another "pt-..."); null: none.</summary>
     public static Choice For(IReadOnlyList<Choice> all, string system)
     {
-        string first = system.Split('-', '_')[0];
-        return all.FirstOrDefault(c => c.Code.Equals(system, StringComparison.OrdinalIgnoreCase))
-               ?? all.FirstOrDefault(c => c.Code.Equals(first, StringComparison.OrdinalIgnoreCase))
-               ?? all.FirstOrDefault(c => c.Code.Split('-', '_')[0].Equals(first, StringComparison.OrdinalIgnoreCase));
+        string[] parts = system.Split('-', '_');
+        Choice Of(string code) => all.FirstOrDefault(c => c.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
+        return Of(system)
+               // ("es-419": the Spanish of Latin America, for every country but Spain)
+               ?? (parts[0].Equals("es", StringComparison.OrdinalIgnoreCase) && parts.Length > 1 && !parts[^1].Equals("ES", StringComparison.OrdinalIgnoreCase) ? Of("es-419") : null)
+               ?? Of(parts[0])
+               ?? all.FirstOrDefault(c => c.Code.Split('-', '_')[0].Equals(parts[0], StringComparison.OrdinalIgnoreCase));
     }
 
     // "X-Name: Español" of the file's first lines

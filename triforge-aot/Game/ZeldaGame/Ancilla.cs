@@ -257,6 +257,8 @@ public static partial class Ancilla
 
     public static void Ancilla_ExecuteAll()
     {
+        if (ParallelWorlds.On && main_module_index == 14 && submodule_index == 1)
+            return;   // (08:832D: not behind the item menu)
         for (int i = 9; i >= 0; i--)
         {
             cur_object_index = (byte)i;
@@ -522,11 +524,12 @@ public static partial class Ancilla
     {
         int oam = Oam.GetOamCurPtr();
         int j = ancilla_item_to_link[k];
-        g_ram[oam + 2] = 0x24;  // oam->charnum
+        byte tile = ParallelWorlds.ReceiptTile(j);
+        g_ram[oam + 2] = tile;  // oam->charnum
         byte a = SpriteMain.kWishPond2_OamFlags[j];
         if (Sign8(a))
             a = ancilla_arr4[k];
-        Ancilla_SetOam(oam, (ushort)x, (ushort)y, 0x24, (byte)(a * 2 | 0x30), Misc.kReceiveItem_Tab1[j]);
+        Ancilla_SetOam(oam, (ushort)x, (ushort)y, tile, (byte)(a * 2 | 0x30), Misc.kReceiveItem_Tab1[j]);
         oam += 4;
         if (Misc.kReceiveItem_Tab1[j] == 0)
         {
@@ -575,7 +578,8 @@ public static partial class Ancilla
     private static readonly byte[] kReceiveItem_Tab0 = { 5, 1, 4 };
     private static readonly byte[] kReceiveItem_Tab4 = { 9, 5, 5 };
     private static readonly byte[] kReceiveItem_Tab5 = { 0x24, 0x25, 0x26 };
-    private static readonly short[] kReceiveItemMsgs = {
+    private static short[] kReceiveItemMsgs => VersionTables.Shorts("kReceiveItemMsgs", kReceiveItemMsgs_Own);
+    private static readonly short[] kReceiveItemMsgs_Own = {
         -1, 0x70, 0x77, 0x52,   -1, 0x78,  0x78, 0x62, 0x61, 0x66, 0x69, 0x53, 0x52, 0x56,   -1,  0x64,
         0x63, 0x65, 0x51, 0x54, 0x67, 0x68,  0x6b, 0x77, 0x79, 0x55, 0x6e, 0x58, 0x6d, 0x5d, 0x57,  0x5e,
         -1, 0x74, 0x75, 0x76,   -1, 0x5f, 0x158,   -1, 0x6a, 0x5c, 0x8f, 0x71, 0x72, 0x73, 0x71,  0x72,
@@ -1067,7 +1071,7 @@ public static partial class Ancilla
             goto label_b;
         }
 
-        if (ancilla_item_to_link[k] == 1 && ancilla_step[k] != 2 && !HeldItem.DungeonPrize)   // port: a mod's own prize is no ceremony
+        if (ancilla_item_to_link[k] == ParallelWorlds.MasterSword && ancilla_step[k] != 2 && !HeldItem.DungeonPrize)   // port: a mod's own prize is no ceremony
         {
             if (ancilla_timer[k] == 0)
                 goto label_a;
@@ -1091,7 +1095,7 @@ public static partial class Ancilla
         goto endif_1;
 
     label_a:
-        if ((GameFaults.Corrected(GameFaults.CeremonyFollowsSword) ? (byte)overworld_screen_index == 0x80 && link_x_coord < 0x100 : ancilla_item_to_link[k] == 1) && ancilla_step[k] == 0)
+        if ((GameFaults.Corrected(GameFaults.CeremonyFollowsSword) ? (byte)overworld_screen_index == 0x80 && link_x_coord < 0x100 : ancilla_item_to_link[k] == ParallelWorlds.MasterSword) && ancilla_step[k] == 0)
         {
             sound_effect_ambient = 5;
             music_control = 2;
@@ -2054,11 +2058,16 @@ public static partial class Ancilla
         }
     }
 
-    private static readonly ushort[] kMoveGravestone_Y = { 0x550, 0x540, 0x530, 0x520, 0x500, 0x4e0, 0x4c0, 0x4b0 };
-    private static readonly ushort[] kMoveGravestone_X = { 0x8b0, 0x8f0, 0x910, 0x950, 0x970, 0x9a0, 0x850, 0x870, 0x8b0, 0x8f0, 0x920, 0x950, 0x880, 0x990, 0x840 };
-    private static readonly ushort[] kMoveGravestone_Y1 = { 0x540, 0x530, 0x530, 0x530, 0x520, 0x520, 0x510, 0x510, 0x4f0, 0x4f0, 0x4f0, 0x4f0, 0x4d0, 0x4b0, 0x4a0 };
-    private static readonly ushort[] kMoveGravestone_X1 = { 0x8b0, 0x8f0, 0x910, 0x950, 0x970, 0x9a0, 0x850, 0x870, 0x8b0, 0x8f0, 0x920, 0x950, 0x880, 0x990, 0x840 };
-    private static readonly ushort[] kMoveGravestone_Pos = { 0xa16, 0x99e, 0x9a2, 0x9aa, 0x92e, 0x934, 0x88a, 0x88e, 0x796, 0x79e, 0x7a4, 0x7aa, 0x690, 0x5b2, 0x508 };
+    private static ushort[] kMoveGravestone_Y => VersionTables.Words("kMoveGravestone_Y", kMoveGravestone_Y_Own);
+    private static readonly ushort[] kMoveGravestone_Y_Own = { 0x550, 0x540, 0x530, 0x520, 0x500, 0x4e0, 0x4c0, 0x4b0 };
+    private static ushort[] kMoveGravestone_X => VersionTables.Words("kMoveGravestone_X", kMoveGravestone_X_Own);
+    private static readonly ushort[] kMoveGravestone_X_Own = { 0x8b0, 0x8f0, 0x910, 0x950, 0x970, 0x9a0, 0x850, 0x870, 0x8b0, 0x8f0, 0x920, 0x950, 0x880, 0x990, 0x840 };
+    private static ushort[] kMoveGravestone_Y1 => VersionTables.Words("kMoveGravestone_Y1", kMoveGravestone_Y1_Own);
+    private static readonly ushort[] kMoveGravestone_Y1_Own = { 0x540, 0x530, 0x530, 0x530, 0x520, 0x520, 0x510, 0x510, 0x4f0, 0x4f0, 0x4f0, 0x4f0, 0x4d0, 0x4b0, 0x4a0 };
+    private static ushort[] kMoveGravestone_X1 => VersionTables.Words("kMoveGravestone_X1", kMoveGravestone_X1_Own);
+    private static readonly ushort[] kMoveGravestone_X1_Own = { 0x8b0, 0x8f0, 0x910, 0x950, 0x970, 0x9a0, 0x850, 0x870, 0x8b0, 0x8f0, 0x920, 0x950, 0x880, 0x990, 0x840 };
+    private static ushort[] kMoveGravestone_Pos => VersionTables.Words("kMoveGravestone_Pos", kMoveGravestone_Pos_Own);
+    private static readonly ushort[] kMoveGravestone_Pos_Own = { 0xa16, 0x99e, 0x9a2, 0x9aa, 0x92e, 0x934, 0x88a, 0x88e, 0x796, 0x79e, 0x7a4, 0x7aa, 0x690, 0x5b2, 0x508 };
     private static readonly byte[] kMoveGravestone_Ctr = { 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x30, 0x38, 0x58 };
     private static readonly byte[] kMoveGravestone_Idx = { 0, 1, 4, 6, 8, 12, 13, 14, 15 };
 
@@ -2253,7 +2262,7 @@ public static partial class Ancilla
         byte r = GetRandomNumber();
         Ancilla_SetXY(k,
             link_x_coord + x + kSwordChargeSparkle_X[j] + ((r & m1) >> 4),
-            link_y_coord + y + kSwordChargeSparkle_Y[j] + (r & m0));
+            link_y_coord + y + kSwordChargeSparkle_Y[j] + (r & m0) - (LeftHanded.Shows(2) ? LeftHanded.kHandUp : 0));   // port: LeftHanded
     }
 
     // =========================================================================
@@ -2610,14 +2619,14 @@ public static partial class Ancilla
             }
             else
             {
-                fx = kFallingItem_X[item_idx] + BG2HOFS_copy2;
-                fy = kFallingItem_Y[item_idx] + BG2VOFS_copy2;
+                fx = kFallingItem_X[item_idx] + FarObjects.ViewX;   // port: where the view stands, also when a sprite far from it lets the prize fall
+                fy = kFallingItem_Y[item_idx] + FarObjects.ViewY;
             }
         }
         else
         {
             fx = link_x_coord;
-            fy = kFallingItem_Y[item_idx] + BG2VOFS_copy2;
+            fy = kFallingItem_Y[item_idx] + FarObjects.ViewY;
         }
         Ancilla_SetXY(k, fx, fy);
         return k;

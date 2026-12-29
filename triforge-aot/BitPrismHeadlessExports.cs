@@ -150,7 +150,7 @@ internal sealed unsafe class TriforgeSession : IDisposable
     {
         var nesRom = new NesRom(romBytes);
         var ver = nesRom.Version;
-        if (ver == null || !ver.Playable)
+        if (ver == null || (ver.Game != ZeldaGameId.Zelda1 && ver.Game != ZeldaGameId.Zelda2))
             return false;
 
         // Ensure Ppu static env exists as ClassicEngine expects
@@ -173,6 +173,7 @@ internal sealed unsafe class TriforgeSession : IDisposable
         if (_classic == null) return false;
 
         _classic.Modern = true;
+        _classic.CountersAway = _dualScreenActive;
         _picture = new ClassicPicture
         {
             Modern = true,
@@ -180,7 +181,7 @@ internal sealed unsafe class TriforgeSession : IDisposable
         };
         _picture.Shape(_enableWidescreen ? 64 : 0); // 384x240 widescreen or 256x240 4:3
         _kind = ver.Game == ZeldaGameId.Zelda1 ? ActiveGameKind.Zelda1 : ActiveGameKind.Zelda2;
-        _saveFilePath = Path.Combine(_classicSaveDir, ver.Game == ZeldaGameId.Zelda1 ? "zelda1.sav" : "zelda2.sav");
+        _saveFilePath = Path.Combine(_classicSaveDir, ver.Game == ZeldaGameId.Zelda1 ? "zelda1.json" : "zelda2.sav");
         _frameCount = 0;
         Array.Clear(_nesWramMirror);
         return true;
@@ -198,7 +199,8 @@ internal sealed unsafe class TriforgeSession : IDisposable
         Directory.CreateDirectory(cacheDir);
 
         string tag = rom.Sha1.Length >= 8 ? rom.Sha1.Substring(0, 8) : "alttp";
-        string datPath = Path.Combine(cacheDir, $"zelda3_{tag}_v{GameDataBuilder.Version}.dat");
+        int datVer = GameDataBuilder.VersionOf(rom.Version.Language ?? "us");
+        string datPath = Path.Combine(cacheDir, $"zelda3_{tag}_v{datVer}.dat");
         string tblPath = Path.ChangeExtension(datPath, ".tables");
 
         if (!File.Exists(datPath))
@@ -645,7 +647,11 @@ internal sealed unsafe class TriforgeSession : IDisposable
         lock (s_globalLock)
         {
             if (key == "dual_screen_active")
+            {
                 _dualScreenActive = value == "1" || value == "true";
+                if (_classic != null)
+                    _classic.CountersAway = _dualScreenActive;
+            }
             else if (key == "widescreen")
                 _enableWidescreen = value == "1" || value == "true";
         }

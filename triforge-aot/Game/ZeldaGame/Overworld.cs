@@ -72,7 +72,8 @@ public static partial class Overworld
         0xff00, 0xff00, 0x300, 0x500, 0x700, 0x900, 0x900, 0xd00,
     };
 
-    private static readonly ushort[] kSecondaryOverlayPerOw = {
+    private static ushort[] kSecondaryOverlayPerOw => VersionTables.Words("kSecondaryOverlayPerOw", kSecondaryOverlayPerOw_Own);
+    private static readonly ushort[] kSecondaryOverlayPerOw_Own = {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0x1c0c, 0x1c0c, 0, 0, 0, 0, 0, 0, 0x1c0c, 0x1c0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0x3b0, 0x180c, 0x180c, 0x288, 0, 0, 0, 0, 0, 0x180c, 0x180c, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -113,8 +114,10 @@ public static partial class Overworld
     };
 
     private static readonly ushort[] kSpecialSwitchArea_Map8 = { 0x105, 0x1e4, 0xad, 0xb9 };
-    private static readonly ushort[] kSpecialSwitchArea_Screen = { 0, 45, 15, 129 };
-    private static readonly byte[] kSpecialSwitchArea_Direction = { 8, 2, 8, 8 };
+    private static ushort[] kSpecialSwitchArea_Screen => VersionTables.Words("kSpecialSwitchArea_Screen", kSpecialSwitchArea_Screen_Own);
+    private static readonly ushort[] kSpecialSwitchArea_Screen_Own = { 0, 45, 15, 129 };
+    private static byte[] kSpecialSwitchArea_Direction => VersionTables.LowBytes("kSpecialSwitchArea_Direction", kSpecialSwitchArea_Direction_Own);
+    private static readonly byte[] kSpecialSwitchArea_Direction_Own = { 8, 2, 8, 8 };
     private static readonly ushort[] kSpecialSwitchArea_Exit = { 0x180, 0x181, 0x182, 0x189 };
 
     public static readonly byte[] kVariousPacks = {
@@ -124,7 +127,8 @@ public static partial class Overworld
 
     private static readonly ushort[] kSpecialSwitchAreaB_Map8 = { 0x17c, 0x1e4, 0xad };
     private static readonly ushort[] kSpecialSwitchAreaB_Screen = { 0x80, 0x80, 0x81 };
-    private static readonly ushort[] kSpecialSwitchAreaB_Direction = { 4, 1, 4 };
+    private static ushort[] kSpecialSwitchAreaB_Direction => VersionTables.Words("kSpecialSwitchAreaB_Direction", kSpecialSwitchAreaB_Direction_Own);
+    private static readonly ushort[] kSpecialSwitchAreaB_Direction_Own = { 4, 1, 4 };
 
     private static readonly short[] kSwitchAreaTab0 = { 0xf80, 0xf80, 0x3f, 0x3f };
     private static readonly short[] kSwitchAreaTab1 = {
@@ -261,6 +265,10 @@ public static partial class Overworld
             return w.PropsArea(si & 0x3f) | (si & 0x40);   // port: a mod's world
         }
     }
+
+    /// <summary>port: the animated tiles loaded are the clouds under Death Mountain, of either world, in the water's place (the rule of every
+    /// DecompressAnimatedOverworldTiles).</summary>
+    internal static bool CloudsForWater => (LookScreen & 0xbf) is 3 or 5 or 7;
 
     public static void OverworldLoadScreensPaletteSet()
     {
@@ -590,6 +598,7 @@ public static partial class Overworld
                 xt = 4;
         }
         setsong:
+        if (ParallelWorlds.On) (xt, ow_anim_tiles) = ParallelWorlds.SongAtLoad(sc);
         if (GameHost.InModWorld != null) ow_anim_tiles = (byte)((LookScreen & 0xbf) is 3 or 5 or 7 ? 0x58 : 0x5a);   // port: the look's animated tiles
         xt = (byte)GameHost.World.SongFor(xt);   // port: a mod's song for the area (the game's choice given)
         queued_music_control = xt;
@@ -659,6 +668,8 @@ public static partial class Overworld
     {
         link_player_handler_state = kPlayerState_Ground;
         link_timer_tempbunny = 0;
+        if (ParallelWorlds.On)
+            link_is_running = 0;   // (07:FF50)
         link_need_for_poof_for_transform = 0;
         link_is_bunny = 0;
         link_is_bunny_mirror = 0;
@@ -788,6 +799,7 @@ public static partial class Overworld
             if (GameHost.InModWorld is { } mw && !mw.EnterCell(((current_area_of_player + kSwitchAreaTab3[y]) >> 1) & 0x3f, y))
                 return;   // port: the edge of a mod's world
             Dungeon.Dungeon_ResetTorchBackgroundAndPlayerInner();
+            OpenWorld.LoadFromInside((byte)DirToEnum(dir));   // port: ... and on a view inside the area
             map16_load_src_off = OwBigArea.CanonicalSrc(map16_load_src_off);   // port: leaving an area of any size (its window's offset)
             map16_load_src_off = (ushort)(map16_load_src_off & kSwitchAreaTab0[y]);
             int pushed = ((current_area_of_player + kSwitchAreaTab3[y]) >> 1) & 0x3f;
@@ -798,7 +810,7 @@ public static partial class Overworld
             if (old_screen == 0x2a)
                 sound_effect_ambient = 0x80;
 
-            byte new_area = (byte)((GameHost.InModWorld?.AreaHead(pushed) ?? GameAreaHead(pushed)) | savegame_is_darkworld);   // port: a mod's world has its own layout
+            byte new_area = (byte)((GameHost.InModWorld?.AreaHead(pushed) ?? (ParallelWorlds.On ? ParallelWorlds.Maze(old_screen & 0x3f, pushed) : GameAreaHead(pushed))) | savegame_is_darkworld);   // port: a mod's world has its own layout
             g_ram[0x8A] = new_area; // BYTE(overworld_screen_index)
             g_ram[0x40A] = new_area; // BYTE(overworld_area_index)
 
@@ -821,10 +833,12 @@ public static partial class Overworld
             g_ram[0x698] = 0; // BYTE(big_rock_starting_address)
             transition_counter = 0;
 
-            if (GameHost.InModWorld == null && ((old_screen & 0x3f) == 0 || ((byte)overworld_screen_index & 0xbf) == 0)   // port: the Lost Woods' fog: the game's own area 0
+            if (GameHost.InModWorld == null && (ParallelWorlds.On ? ParallelWorlds.FadesAt(old_screen) || ParallelWorlds.FadesAt((byte)overworld_screen_index)
+                    : (old_screen & 0x3f) == 0 || ((byte)overworld_screen_index & 0xbf) == 0)   // port: the Lost Woods' fog: the game's own area 0
                 || OpenWorld.Enabled && old_screen < 0x80)   // port: the open world: a border between areas that do not look alike fades (the C's mosaic transition)
             {
-                OpenWorld.PlainFade = OpenWorld.Enabled && (old_screen & 0x3f) != 0 && ((byte)overworld_screen_index & 0x3f) != 0;
+                OpenWorld.PlainFade = OpenWorld.Enabled && (old_screen & 0x3f) != 0 && ((byte)overworld_screen_index & 0x3f) != 0
+                    && !(ParallelWorlds.On && (ParallelWorlds.FadesAt(old_screen) || ParallelWorlds.FadesAt((byte)overworld_screen_index)));
                 subsubmodule_index = 0;
                 submodule_index = 13;
                 MOSAIC_copy = 0;
@@ -937,11 +951,30 @@ public static partial class Overworld
             BG2VOFS_copy2 += 2;
             link_y_coord += 2;
         }
+        SetCameraForScroll();
         Sprite_OverworldReloadAll_justLoad();
         num_memorized_tiles = 0;
         if (!GameHost.StoryAnswer(GameHost.kStoryRain, GameHost.Story.WorldStep() < 2) && submodule_index != 18)
             Overworld_SetFixedColAndScroll();
         Overworld_StartScrollTransition();
+    }
+
+    /// <summary>
+    /// Port: the scroll to the next area ends only with the camera exactly on its target, and loads the new map on every second
+    /// step: it counts on a camera that stands at the edge Link leaves by. From a place the game never lets him walk to (the
+    /// Mirror to the Dark World option) it may stand beside it, no whole number of steps away: the scroll would go on for ever.
+    /// It is put at the edge then, and only then.
+    /// </summary>
+    private static void SetCameraForScroll()
+    {
+        int y = overworld_screen_transition, d = kOverworld_Func6B_Tab1[y];
+        ushort target = BitConverter.ToUInt16(g_ram, 0x610 + y * 2); // up_down_scroll_target[y]
+        if ((((y < 2 ? BG2VOFS_copy2 : BG2HOFS_copy2) - target) & 7) == 0)
+            return;
+        if (y < 2)
+            BG2VOFS_copy2 = (ushort)(target - d * 28);
+        else
+            BG2HOFS_copy2 = (ushort)(target - d * 32);
     }
 
     public static void Overworld_StartScrollTransition()
@@ -1105,6 +1138,7 @@ public static partial class Overworld
                 break;
             default:
                 INIDISP_copy = 0x80;
+                OpenWorld.ViewInside();   // port: the open world: the view back in the area Link leaves, now that it is dark
                 subsubmodule_index = 0;
                 if ((overworld_screen_index & 0x3f) == 0)
                     DecodeAnimatedSpriteTile_variable(0x1e);
@@ -1156,6 +1190,7 @@ public static partial class Overworld
         ushort xv;
         if (si >= 0x80)
         {
+            if (ParallelWorlds.On) goto getout;   // (02:AF55: its special places have no overlay)
             xv = 0x97;
             if (dungeon_room_index == 0x180)
             {
@@ -1174,6 +1209,7 @@ public static partial class Overworld
         }
 
         int li = GameHost.InModWorld?.PropsArea(si) ?? si;   // port: a mod's area has the overlay of the game area it looks like
+        if (ParallelWorlds.On) { xv = ParallelWorlds.Overlay(li); goto load_overlay; }
         if ((li & 0x3f) == 0)
         {
             xv = (ushort)((li & 0x40) == 0 && (Get_save_ow_event_info(0x80) & 0x40) != 0 ? 0x9e : 0x9d);
@@ -1215,7 +1251,7 @@ public static partial class Overworld
 
         if (xv == 0x97 || xv == 0x94 || xv == 0x93 || xv == 0x9d || xv == 0x9e || xv == 0x9f)
             CGADSUB_copy = 0x72;
-        else if (xv == 0x95 || xv == 0x9c || (byte)overworld_screen_index_prev == 0x5b ||
+        else if (xv == 0x95 || xv == 0x9c || (byte)overworld_screen_index_prev == (ParallelWorlds.On ? 0x43 : 0x5b) ||   // (02:B07B)
                  ((byte)overworld_screen_index_prev == 0x1b && (submodule_index == 35 || submodule_index == 44)))
             CGADSUB_copy = 0x20;
         else
@@ -1955,7 +1991,7 @@ public static partial class Overworld
             }
         }
 
-        if ((byte)overworld_screen_index != 0x47)
+        if ((byte)overworld_screen_index != 0x47 || ParallelWorlds.On)   // (02:BCFF)
         {
             if ((byte)overlay_index == 0x9c)
             {
@@ -2115,7 +2151,7 @@ public static partial class Overworld
             if (Overworld.MusicByRules)
             {
                 if (music_unk1 == 0xf1)
-                    music_control = OverworldSongByRules();
+                    music_control = SongAfterEdge();
             }
             else
             {
@@ -2167,7 +2203,7 @@ public static partial class Overworld
         if (step < 3)
         {
             y = 0x80;
-            if (GearStory.Sword < 2)
+            if (ParallelWorlds.On ? GearStory.Sword != 4 : GearStory.Sword < 2)
             {
                 r0 = 5;
                 y = 0x40;
@@ -2184,6 +2220,7 @@ public static partial class Overworld
         for (int i = 0; i < 96; i++)
             Set_overworld_music(64 + i, src2Data[src2Off + i]);
         Set_overworld_music(128, r0);
+        if (ParallelWorlds.On) ParallelWorlds.OtherSongs();
     }
 
     public static void SetSongList() { Overworld_SetSongList(); }
@@ -2262,7 +2299,17 @@ public static partial class Overworld
         COLDATA_copy1 = 0x40;
         COLDATA_copy2 = 0x80;
 
-        if (si != 0 && si != 0x40 && si != 0x5b)
+        if (ParallelWorlds.On)   // 0B:FED0: only the other world has an overlay at once (its rain)
+        {
+            if (si == 0x70)
+                goto getout;
+            if ((si & 0x40) == 0 && si != 0x80)
+            {
+                flag_update_cgram_in_nmi += 1;
+                return;
+            }
+        }
+        else if (si != 0 && si != 0x40 && si != 0x5b)
         {
             if (si == 0x70)
                 goto getout;
@@ -2432,7 +2479,7 @@ public static partial class Overworld
                     attr == 0xf8 || attr == 0x10e) {  // shovelable
                     if (link_position_mode != 1)
                         return OwnTileNumber(attr);
-                    if (overworld_screen_index == 0x2a && pos == 0x492)
+                    if (overworld_screen_index == 0x2a && pos == 0x492 && !(ParallelWorlds.On && g_ram[0xF34C] is 2 or 3))   // (1B:BE55)
                         word_7E04B2 = pos;
                     yv = 0xdc9;
                     goto check_secret;
@@ -2602,9 +2649,9 @@ public static partial class Overworld
         {
             // port: the light world's two rocks the game puts are not in the inverted world (HardcodedRocks)
         }
-        else if (overworld_screen_index == 0x33)
+        else if (overworld_screen_index == 0x33 && !ParallelWorlds.On)   // (02:EF31, EF3A)
             Set_dung_bg2(340, 0x20f);
-        else if (overworld_screen_index == 0x2f)
+        else if (overworld_screen_index == 0x2f && !ParallelWorlds.On)
             Set_dung_bg2(1497, 0x20f);
         if ((byte)overworld_screen_index < 0x80 && (Get_save_ow_event_info((byte)overworld_screen_index) & 0x20) != 0)
             Overworld_LoadEventOverlay();
@@ -3176,7 +3223,8 @@ public static partial class Overworld
         ReadOnlySpan<byte> kX = [1, 0, 1, 0];
         ReadOnlySpan<byte> kY = [0, 17, 0, 17];
         byte bright = GameHost.World.FlashesOff ? (byte)0x72 : (byte)0x32;   // port
-        if ((byte)overworld_screen_index != 0x70 && !GameHost.StoryAnswer(GameHost.kStoryRain, GameHost.Story.WorldStep() < 2) || (Get_save_ow_event_info(0x70) & 0x20) != 0)
+        if (ParallelWorlds.On ? !ParallelWorlds.Rains()
+            : (byte)overworld_screen_index != 0x70 && !GameHost.StoryAnswer(GameHost.kStoryRain, GameHost.Story.WorldStep() < 2) || (Get_save_ow_event_info(0x70) & 0x20) != 0)
             return;
         if (frame_counter == 3 || frame_counter == 88)
             CGADSUB_copy = bright;
@@ -3187,7 +3235,7 @@ public static partial class Overworld
             sound_effect_1 = 54;
             CGADSUB_copy = bright;
         }
-        if ((frame_counter & 3) != 0) return;
+        if ((frame_counter & (ParallelWorlds.On && (overworld_screen_index & 0x40) != 0 ? 7 : 3)) != 0) return;   // (07:FC53)
         int i = (move_overlay_ctr + 1) & 3;
         move_overlay_ctr = (byte)i;
         BG1HOFS_copy2 += (ushort)(kX[i] << 8);
@@ -3283,8 +3331,8 @@ public static partial class Overworld
         BG2HOFS_copy2 = BG2HOFS_copy = BG1HOFS_copy2 = BG1HOFS_copy = BG2HOFS_copy2_exit;
         link_x_coord = link_x_coord_exit;
         link_y_coord = link_y_coord_exit;
-        if (dungeon_room_index < 0x124)
-            link_y_coord -= 0x10;
+        if (dungeon_room_index < (ParallelWorlds.On ? 0x127 : 0x124))   // (02:E60D)
+            link_y_coord -= (ushort)(ParallelWorlds.On ? 8 : 0x10);
         BitConverter.TryWriteBytes(g_ram.AsSpan(0x2F), (ushort)2);
         if (ow_entrance_value == 0xffff)
         {
@@ -3586,7 +3634,7 @@ public static partial class Overworld
         g_ram[0xB9C] = 0xff; // BYTE(dung_secrets_unk1) = 0xff
         if (data != 0x84 && (Get_save_ow_event_info((byte)overworld_screen_index) & 2) == 0)
         {
-            if (overworld_screen_index == 0x5b && follower_indicator != 13)
+            if (overworld_screen_index == (ParallelWorlds.On ? 0x61 : 0x5b) && follower_indicator != 13)   // (1B:C90D)
             {
                 AdjustSecretForPowder();
                 return 0;
@@ -3659,7 +3707,7 @@ public static partial class Overworld
 
     public static void Overworld_DwDeathMountainPaletteAnimation()
     {
-        if (trigger_special_entrance != 0)
+        if (trigger_special_entrance != 0 || ParallelWorlds.On)   // (0E:F587: an RTL)
             return;
         byte sc = (byte)overworld_screen_index;
         if (sc != 0x43 && sc != 0x45 && sc != 0x47)
@@ -3935,7 +3983,7 @@ public static partial class Overworld
         key = OwBigArea.DoorKey(key, ref pos);   // port: an area of any size keeps its holes per cell
         for (; ; )
         {
-            if (GetAssetU16(kFallHole_Pos_idx, i) == pos && GetAssetU16(kFallHole_Area_idx, i) == key)
+            if ((ParallelWorlds.On || GetAssetU16(kFallHole_Pos_idx, i) == pos) && GetAssetU16(kFallHole_Area_idx, i) == key)
                 break;
             if (--i < 0)
             {
@@ -4038,7 +4086,7 @@ public static partial class Overworld
         }
         else
         {
-            which_entrance = entId;
+            which_entrance = entHi == 0 ? ParallelWorlds.EntranceTaken(entId) : entId;
             RoomStore.EntranceHi = entHi;   // port: entrance ids past 255 (mods)
             GameHost.Doors.OnDoorTaken(lx);   // port: which door (z3randomizer's StoreLastOverworldDoorID)
             link_auxiliary_state = 0;
@@ -4086,7 +4134,7 @@ public static partial class Overworld
         if ((a & 0x20) != 0)
         {
             // 0x169 type
-            if (GameHost.World.AgahnimDoorLocks() ?? (sram_progress_indicator & 0xf) >= 3)   // port: a mod's lock
+            if (GameHost.World.AgahnimDoorLocks() ?? (ParallelWorlds.On ? ParallelWorlds.GateIsADoor() : (sram_progress_indicator & 0xf) >= 3))   // port: a mod's lock
                 return false; // skip to "after"
             door_open_closed_counter = 24;
         }
@@ -4838,6 +4886,8 @@ public static partial class Overworld
             Overworld_DrawMap16((ushort)(pos + 2), 0xDB5);
             nmi_load_bg_from_vram = 1;
             Set_save_ow_event_info((byte)overworld_screen_index, (byte)(Get_save_ow_event_info((byte)overworld_screen_index) | 2));
+            if (ParallelWorlds.On && (byte)overworld_screen_index == 0x61)   // (1B:C205: the same wall in the other world)
+                Set_save_ow_event_info(0x21, (byte)(Get_save_ow_event_info(0x21) | 2));
         }
     }
 

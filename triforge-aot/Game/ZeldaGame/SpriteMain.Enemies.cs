@@ -797,7 +797,7 @@ public static partial class SpriteMain
         Sprite_SetupHitBox(k, ref hb);
         int j = link_direction_facing >> 1;
         if (button_b_frames != 0)
-            j = kSprite_ZoraFireball_Offs[j];
+            j = j == 3 && LeftHanded.On ? 1 : kSprite_ZoraFireball_Offs[j];   // port: LeftHanded, his shield is below him
         int x = link_x_coord + kSprite_ZoraFireball_X[j], y = link_y_coord + kSprite_ZoraFireball_Y[j];
         hb.r0_xlo = (byte)x;
         hb.r8_xhi = (byte)(x >> 8);
@@ -2172,12 +2172,12 @@ public static partial class SpriteMain
         if ((sprite_subtype[k] & 7) < 5)
         {
             if (sprite_wallcoll[k] == 0)
-                Sprite_MoveXY(k);
+                ParallelWorlds.GuardMoves(k);
             Sprite_CheckTileCollision(k);
         }
         else
         {
-            Sprite_MoveXY(k);
+            ParallelWorlds.GuardMoves(k);
         }
         if (sprite_ai_state[k] != 4)
             sprite_G[k] = 0;
@@ -2342,7 +2342,7 @@ public static partial class SpriteMain
         Guard_ParrySwordAttacks(k);
         if (Sprite_ReturnIfRecoiling(k)) return;
         if (sprite_wallcoll[k] == 0)
-            Sprite_MoveXY(k);
+            ParallelWorlds.GuardMoves(k);
         Sprite_CheckTileCollision(k);
         Sprite_CheckDamageToLink(k);
         if (((k ^ frame_counter) & 15) == 0)
@@ -2376,7 +2376,7 @@ public static partial class SpriteMain
         Guard_ParrySwordAttacks(k);
         if (Sprite_ReturnIfRecoiling(k)) return;
         if (sprite_wallcoll[k] == 0)
-            Sprite_MoveXY(k);
+            ParallelWorlds.GuardMoves(k);
         Sprite_CheckTileCollision(k);
         Sprite_CheckDamageToLink(k);
         if (((k ^ frame_counter) & 15) == 0)
@@ -6048,7 +6048,7 @@ public static partial class SpriteMain
         } else {
             if (Sprite_ReturnIfInactive(k)) return;
             sprite_subtype2[k]++;
-            if ((sprite_subtype2[k] & 0x7f) == 0 && sprite_floor[k] == link_is_on_lower_level) {
+            if ((ParallelWorlds.On ? ParallelWorlds.MedusaShoots(k) : (sprite_subtype2[k] & 0x7f) == 0) && sprite_floor[k] == link_is_on_lower_level) {
                 int j = Sprite_SpawnFireball(k);
                 if (j >= 0) {
                     sprite_defl_bits[j] |= 8;
@@ -6170,6 +6170,7 @@ public static partial class SpriteMain
 
     static void Thief_CheckCollisionWithLink(int k) {
         if (Sprite_CheckDamageToLink_same_layer(k)) {
+            SpriteAim.End();   // port: mods, away from Link
             var pt = Sprite_ProjectSpeedTowardsLink(k, 32);
             link_actual_vel_y = pt.y;
             sprite_y_recoil[k] = (byte)(pt.y ^ 0xff);
@@ -6198,8 +6199,8 @@ public static partial class SpriteMain
             if (byte_7E0FB6 == 1) link_num_arrows--;
             else if (byte_7E0FB6 == 2) link_item_bombs--;
             else link_rupees_goal--;
-            Sprite_SetX(j, link_x_coord);
-            Sprite_SetY(j, link_y_coord);
+            Sprite_SetX(j, SpriteAim.LinkX);
+            Sprite_SetY(j, SpriteAim.LinkY);
             sprite_z_vel[j] = 0x18;
             sprite_x_vel[j] = (byte)kXvel[tmp_counter];
             sprite_y_vel[j] = (byte)kYvel[tmp_counter];
@@ -6744,8 +6745,8 @@ public static partial class SpriteMain
             sprite_A[k] = (byte)xo;
             sprite_B[k] = (byte)yo;
             if (sprite_G[k] == 0 &&
-                (ushort)(cur_sprite_x + xo - link_x_coord + 12) < 24 &&
-                (ushort)(cur_sprite_y + yo - link_y_coord + 12) < 32 &&
+                (ushort)(cur_sprite_x + xo - SpriteAim.LinkX + 12) < 24 &&
+                (ushort)(cur_sprite_y + yo - SpriteAim.LinkY + 12) < 32 &&
                 sprite_delay_main[k] < 46) {
                 sound_effect_1 = (byte)(Misc.Link_CalculateSfxPan() | 0x26);
                 j = (GetRandomNumber() & 3) + 1;
@@ -7591,8 +7592,8 @@ public static partial class SpriteMain
                 link_electrocute_on_touch = 64;
         }
 
-        if ((ushort)(link_y_coord - cur_sprite_y + 8) < 24 &&
-            (ushort)(link_x_coord - cur_sprite_x + 32) < 64 &&
+        if ((ushort)(SpriteAim.LinkY - cur_sprite_y + 8) < 24 &&
+            (ushort)(SpriteAim.LinkX - cur_sprite_x + 32) < 64 &&
             sign8((byte)(link_actual_vel_y - 1))) {
             link_electrocute_on_touch = 64;
             link_incapacitated_timer = 12;
@@ -7719,6 +7720,7 @@ public static partial class SpriteMain
         ReadOnlySpan<sbyte> kGfx = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         for (j = 13; j != 0; j--) {
             DungBigRoom.Spawned(j);   // port: a mod's big room
+            RoomPictures.Spawned(j, k);
             sprite_state[j] = 9;
             sprite_type[j] = 0xbe;
             SpritePrep_LoadProperties(j);
@@ -9584,6 +9586,8 @@ public static partial class SpriteMain
         if (((j ^ frame_counter) & 7) != 0)
             return;
         int k = GarnishAlloc();  // may return -1: the C then writes just before each garnish array, as RamByteArray does
+        if (k < 0 && ParallelWorlds.On)
+            return;   // (1ed24d: no tail)
         garnish_type[k] = 1;
         garnish_active = 1;
         garnish_x_lo[k] = sprite_x_lo[j];

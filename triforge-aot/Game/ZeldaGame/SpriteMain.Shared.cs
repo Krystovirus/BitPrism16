@@ -72,7 +72,8 @@ public static partial class SpriteMain
     private static readonly byte[] kWishPond_X = { 0, 4, 8, 12, 16, 20, 24, 0 };
     private static readonly byte[] kWishPond_Y = { 0, 8, 16, 24, 32, 40, 4, 36 };
 
-    public static readonly byte[] kWishPond2_OamFlags = {
+    public static byte[] kWishPond2_OamFlags => VersionTables.Bytes("kWishPond2_OamFlags", kWishPond2_OamFlags_Own);
+    private static readonly byte[] kWishPond2_OamFlags_Own = {
         5, 0xff, 5, 5, 5, 5, 5, 1, 2, 1, 1, 1, 2, 2, 2, 4,
         4,    4, 1, 1, 2, 1, 1, 1, 2, 1, 2, 1, 4, 4, 2, 1,
         6,    1, 2, 1, 2, 2, 1, 2, 2, 4, 1, 1, 4, 2, 1, 4,
@@ -350,7 +351,8 @@ public static partial class SpriteMain
     private static readonly sbyte[] kSpriteRope_Yvel = { 0, 0, 8, -8, 0, 0, 16, -16 };
     private static readonly sbyte[] kSpriteRope_Tab0 = { 2, 3, 1, 0 };
     private static readonly byte[] kSpawnBee_InitDelay = { 64, 64, 255, 255 };
-    private static readonly sbyte[] kSpawnBee_InitVel_C = { 15, 5, -5, -15, 20, 10, -10, -20 };
+    private static readonly sbyte[] kSpawnBee_InitVel_C = { 15, 5, -5, -15, 20, 10, -10, -20 };
+
     private static sbyte[] kSpawnBee_InitVel => VersionTables.SBytes("kSpawnBee_InitVel", kSpawnBee_InitVel_C);   // (a version's own: tools/RomData/code_operands.txt)
 
     // kLargeShadow_Dmd is defined in Part3 (Ganon draw section)
@@ -1228,8 +1230,8 @@ public static partial class SpriteMain
             cur_sprite_x = (ushort)(moldorm_x_hi[j] << 8 | moldorm_x_lo[j]);
             cur_sprite_y = (ushort)(moldorm_y_hi[j] << 8 | moldorm_y_lo[j]);
 
-            if ((ushort)(link_x_coord - cur_sprite_x + 8) < 16 &&
-                (ushort)(link_y_coord - cur_sprite_y + 16) < 16 &&
+            if ((ushort)(SpriteAim.LinkX - cur_sprite_x + 8) < 16 &&
+                (ushort)(SpriteAim.LinkY - cur_sprite_y + 16) < 16 &&
                 !sign8(sprite_ai_state[k]) &&
                 (countdown_for_blink | link_disable_sprite_damage | submodule_index | flag_unk1) == 0) {
                 link_auxiliary_state = 1;
@@ -1441,6 +1443,15 @@ public static partial class SpriteMain
             return;
         if ((sprite_flags3[k] & 0x10) != 0)
             SpriteDraw_Shadow_custom(k, ref info, kSoldier_DrawShadow[sprite_D[k]]);
+    }
+
+    /// <summary>port: Where the trooper's ball is, from his place (its top left corner, 16 x 16), as <see cref="SpriteDraw_BNCFlail"/> draws it.</summary>
+    public static (int X, int Y) ChainBallTrooper_Ball(int k)
+    {
+        int at = sprite_A[k] | sprite_B[k] << 8, across = at + 0x80 & 0x1ff;
+        byte far = sprite_ai_state[k] < 2 ? (byte)0 : kFlailTrooperWeapon_Tab0[sprite_delay_aux2[k] & 31];
+        int x = ChainBallMult(kSinusLookupTable[at & 0xff], far), y = ChainBallMult(kSinusLookupTable[across & 0xff], far);
+        return (((at & 0x100) != 0 ? -x : x) - 4 + kFlailTrooperWeapon_Tab1[sprite_D[k]], ((across & 0x100) != 0 ? -y : y) - 4 + kFlailTrooperWeapon_Tab2[sprite_D[k]]);
     }
 
     // C: sprite_main.c:3962
@@ -1704,6 +1715,8 @@ public static partial class SpriteMain
         if (((k ^ frame_counter) & 3) != 0)
             return;
         int j = GarnishAlloc();
+        if (j < 0 && ParallelWorlds.On)
+            return;   // (09b033: no trail)
         garnish_type[j] = 8;
         garnish_active = 8;
         garnish_countdown[j] = 11;
@@ -1964,7 +1977,7 @@ public static partial class SpriteMain
     // C: sprite_main.c:6730
     public static void MagicShopAssistant_SpawnPowder(int k)  // 85f539
     {
-        if ((flag_overworld_area_did_change == 0 && !GameHost.World.PowderAnyTime) || link_item_mushroom == 2)   // port: PowderAnyTime
+        if ((flag_overworld_area_did_change == 0 && !GameHost.World.PowderAnyTime) || (ParallelWorlds.On ? (sbyte)(link_item_mushroom - 1) >= 0 : link_item_mushroom == 2))   // port: PowderAnyTime
             return;
         if ((Get_save_dung_info(0x109) & 0x80) != 0) {
             int j = Sprite_SpawnDynamically(k, 0xe9, out SpriteSpawnInfo info);
@@ -2142,7 +2155,8 @@ public static partial class SpriteMain
     };
     private static readonly sbyte[] kFluteAardvark_Delay_C = {
         -1, -1, -1, 16, 2, 12, 6, 8, 10, 4, 14, 2, 10, 6, 6, 10, 2, 14,  2,
-    };
+    };
+
     private static sbyte[] kFluteAardvark_Delay => VersionTables.SBytes("kFluteAardvark_Delay", kFluteAardvark_Delay_C);   // (a version's own: tools/RomData/code_operands.txt)
     private static void Sprite_FluteKid_Stumpy(int k)  // 86b040
     {
@@ -2322,7 +2336,7 @@ public static partial class SpriteMain
             if (gives)
             {
                 item_receipt_method = 0;
-                Player.Link_ReceiveItem(2, 0);
+                Player.Link_ReceiveItem((byte)(ParallelWorlds.On ? 1 : 2), 0);   // (06:B554)
                 link_rupees_goal -= 10;
             }
             Sprite_ShowMessageUnconditional(0xdb);
@@ -2440,7 +2454,7 @@ public static partial class SpriteMain
             sprite_ai_state[k] = 0;
             sprite_ai_state[sprite_E[k]] = 0;
             item_receipt_method = 0;
-            Player.Link_ReceiveItem(2, 0);
+            Player.Link_ReceiveItem((byte)(ParallelWorlds.On ? 1 : 2), 0);
             if (GameHost.Story.GameWritesEvent(GameHost.kEvSmithyGaveSword))   // port: story event (mods)
                 sram_progress_indicator_3 &= unchecked((byte)~0x80);
             break;
@@ -2795,7 +2809,8 @@ public static partial class SpriteMain
         0x6e, 0x6f, 0x7e, 0x7f, 0x63, 0x7c, 0x73, 0x7c, 0xb, 0x7c, 0x1b, 0x7c, 0xec, 0xf9, 0xfc, 0xf9,
         0xea, 0xeb, 0xfa, 0xfb,
     };
-    static readonly byte[] kPikit_DrawGrabbedItem_Flags = {0x24, 0x24, 0x28, 0x29, 0x2f};
+    static byte[] kPikit_DrawGrabbedItem_Flags => VersionTables.Bytes("kPikit_DrawGrabbedItem_Flags", kPikit_DrawGrabbedItem_Flags_Own);
+    private static readonly byte[] kPikit_DrawGrabbedItem_Flags_Own = {0x24, 0x24, 0x28, 0x29, 0x2f};
 
     static void PlayerBee_HoneInOnTarget(int j, int k) {  // 8dd631
         if (sprite_type[j] != 0x88 && (sprite_flags[j] & 2) != 0)

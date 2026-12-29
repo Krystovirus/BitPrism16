@@ -1,43 +1,26 @@
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
-using Triforge.Classic;
-using Triforge.Zelda1.Extract;
 
 namespace Triforge.Zelda1.IO;
 
+/// <summary>A part of the game made from the player's ROM (LozExtractor), by its name.</summary>
 [DebuggerDisplay("{Filename}")]
 internal readonly struct Asset
 {
-	[Unkept]
-	private static Dictionary<string, byte[]> s_all = new Dictionary<string, byte[]>();
+    [Triforge.Classic.Unkept] private static Dictionary<string, byte[]> s_all = new();
 
-	private readonly byte[] _data;
+    private readonly byte[] _data;
 
-	public string Filename { get; }
+    public string Filename { get; }
 
-	public Asset(string filename)
-	{
-		Filename = filename;
-		if (!s_all.TryGetValue(filename, out byte[] value))
-		{
-			throw new InvalidDataException("The game has no part named " + filename + ".");
-		}
-		_data = value;
-	}
+    public Asset(string filename)
+    {
+        Filename = filename;
+        _data = s_all.TryGetValue(filename, out var data) ? data : throw new InvalidDataException($"The game has no part named {filename}.");
+    }
 
-	public static void Load(byte[] prg)
-	{
-		s_all = LozExtractor.Extract(prg);
-	}
+    /// <summary>Reads the cartridge's program: once, before the game is made.</summary>
+    public static void Load(byte[] prg) => s_all = Extract.LozExtractor.Extract(prg);
 
-	public byte[] ReadAllBytes()
-	{
-		return _data;
-	}
-
-	public MemoryStream GetStream()
-	{
-		return new MemoryStream(_data);
-	}
+    public byte[] ReadAllBytes() => _data;
+    public MemoryStream GetStream() => new(_data);
 }

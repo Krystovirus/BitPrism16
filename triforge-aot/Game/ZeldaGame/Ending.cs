@@ -142,8 +142,10 @@ public static partial class Ending
     };
     private static readonly byte[] kEndingSprites_Idx = { 0, 12, 14, 21, 28, 31, 35, 38, 40, 41, 52, 58, 64, 71, 72, 79, 85 };
 
-    private static readonly ushort[] kEnding1_TargetScrollY = { 0x6f2, 0x210, 0x72c, 0xc00, 0x10c, 0xa9b, 0x10, 0x510, 0x89, 0xa8e, 0x222c, 0x2510, 0x826, 0x5c, 0x20a, 0x30 };
-    private static readonly ushort[] kEnding1_TargetScrollX = { 0x77f, 0x480, 0x193, 0xaa, 0x878, 0x847, 0x4fd, 0xc57, 0x40f, 0x478, 0xa00, 0x200, 0x201, 0xaa1, 0x26f, 0 };
+    private static ushort[] kEnding1_TargetScrollY => VersionTables.Words("kEnding1_TargetScrollY", kEnding1_TargetScrollY_Own);
+    private static readonly ushort[] kEnding1_TargetScrollY_Own = { 0x6f2, 0x210, 0x72c, 0xc00, 0x10c, 0xa9b, 0x10, 0x510, 0x89, 0xa8e, 0x222c, 0x2510, 0x826, 0x5c, 0x20a, 0x30 };
+    private static ushort[] kEnding1_TargetScrollX => VersionTables.Words("kEnding1_TargetScrollX", kEnding1_TargetScrollX_Own);
+    private static readonly ushort[] kEnding1_TargetScrollX_Own = { 0x77f, 0x480, 0x193, 0xaa, 0x878, 0x847, 0x4fd, 0xc57, 0x40f, 0x478, 0xa00, 0x200, 0x201, 0xaa1, 0x26f, 0 };
     private static readonly sbyte[] kEnding1_Yvel = { -1, -1, 1, -1, 1, 1, 0, 1, 0, -1, -1, 0, 0, 0, 1, -1 };
     private static readonly sbyte[] kEnding1_Xvel = { 0, 0, -1, 0, 0, -1, 1, 0, -1, 0, 0, 0, 1, -1, 1, 0 };
 
@@ -1466,6 +1468,19 @@ public static partial class Ending
 
     private static ushort swap16(ushort v) => (ushort)((v >> 8) | (v << 8));
 
+    // Where a scene's sprite stands: the game's own lists, or a version's (0E:9BCA: 16 lists of X, 16 of Y).
+    private static ushort SceneSpriteAt(bool y, int scene, int first, int k)
+    {
+        if (!VersionTables.Has("kEnding_SceneLists"))
+            return (y ? kEndingSprites_Y : kEndingSprites_X)[first + k];
+        int list = VersionTables.Words("kEnding_SceneLists", null)[scene + (y ? 16 : 0)];
+        return VersionTables.Words("kEnding_ScenePlaces", null)[(list - 0x9A76) / 2 + k];
+    }
+
+    // The way a scene's camera goes (0E:9918 up and down, 9938 across), a version's own (the low bytes of its words).
+    private static sbyte Credits_Way(sbyte[] own, int across, int scene) =>
+        VersionTables.Has("kEnding_SceneWays") ? (sbyte)VersionTables.Words("kEnding_SceneWays", null)[across * 16 + scene] : own[scene];
+
     public static void Credits_PrepAndLoadSprites()
     {  // 8e98b9
         for (int kk = 15; kk >= 0; kk--)
@@ -1475,7 +1490,7 @@ public static partial class Ending
             sprite_flags5[kk] = 0;
             sprite_defl_bits[kk] = 0;
         }
-        int k = submodule_index >> 1;
+        int k = submodule_index >> 1, scene = k;
         switch (k)
         {
             case 0: case 4: case 5: case 8: case 13:
@@ -1570,8 +1585,8 @@ public static partial class Ending
             for (k = num - 1; k >= 0; k--)
             {
                 sprcoll_x_size = sprcoll_y_size = 0xffff;
-                ushort x = (ushort)((swap16((ushort)(overworld_area_index << 1)) & 0xf00) + kEndingSprites_X[idx + k]);
-                ushort y = (ushort)((swap16((ushort)(overworld_area_index >> 2)) & 0xe00) + kEndingSprites_Y[idx + k]);
+                ushort x = (ushort)((swap16((ushort)(overworld_area_index << 1)) & 0xf00) + SceneSpriteAt(false, scene, idx, k));
+                ushort y = (ushort)((swap16((ushort)(overworld_area_index >> 2)) & 0xe00) + SceneSpriteAt(true, scene, idx, k));
                 Sprite_SetX(k, x);
                 Sprite_SetY(k, y);
             }
@@ -1586,8 +1601,8 @@ public static partial class Ending
             for (k = num - 1; k >= 0; k--)
             {
                 sprcoll_x_size = sprcoll_y_size = 0xffff;
-                ushort x = (ushort)(byte_7E0FB0 * 256 + kEndingSprites_X[idx + k]);
-                ushort y = (ushort)(byte_7E0FB1 * 256 + kEndingSprites_Y[idx + k]);
+                ushort x = (ushort)(byte_7E0FB0 * 256 + SceneSpriteAt(false, scene, idx, k));
+                ushort y = (ushort)(byte_7E0FB1 * 256 + SceneSpriteAt(true, scene, idx, k));
                 Sprite_SetX(k, x);
                 Sprite_SetY(k, y);
             }
@@ -1608,9 +1623,9 @@ public static partial class Ending
         if (R16 >= 0x40 && Credits_ScrollsThisFrame())
         {
             if (BG2VOFS_copy2 != kEnding1_TargetScrollY[i])
-                link_y_vel = (byte)Credits_Step(BG2VOFS_copy2, kEnding1_TargetScrollY[i], (sbyte)kEnding1_Yvel[i]);
+                link_y_vel = (byte)Credits_Step(BG2VOFS_copy2, kEnding1_TargetScrollY[i], Credits_Way(kEnding1_Yvel, 0, i));
             if (BG2HOFS_copy2 != kEnding1_TargetScrollX[i])
-                link_x_vel = (byte)Credits_Step(BG2HOFS_copy2, kEnding1_TargetScrollX[i], (sbyte)kEnding1_Xvel[i]);
+                link_x_vel = (byte)Credits_Step(BG2HOFS_copy2, kEnding1_TargetScrollX[i], Credits_Way(kEnding1_Xvel, 1, i));
         }
         Credits_OperateScrollingAndTileMap();
         Credits_HandleSceneFade();
@@ -1628,9 +1643,9 @@ public static partial class Ending
         if (R16 >= 0x40 && Credits_ScrollsThisFrame())
         {
             if (BG2VOFS_copy2 != kEnding1_TargetScrollY[i])
-                BG2VOFS_copy2 = (ushort)(BG2VOFS_copy2 + Credits_Step(BG2VOFS_copy2, kEnding1_TargetScrollY[i], (sbyte)kEnding1_Yvel[i]));
+                BG2VOFS_copy2 = (ushort)(BG2VOFS_copy2 + Credits_Step(BG2VOFS_copy2, kEnding1_TargetScrollY[i], Credits_Way(kEnding1_Yvel, 0, i)));
             if (BG2HOFS_copy2 != kEnding1_TargetScrollX[i])
-                BG2HOFS_copy2 = (ushort)(BG2HOFS_copy2 + Credits_Step(BG2HOFS_copy2, kEnding1_TargetScrollX[i], (sbyte)kEnding1_Xvel[i]));
+                BG2HOFS_copy2 = (ushort)(BG2HOFS_copy2 + Credits_Step(BG2HOFS_copy2, kEnding1_TargetScrollX[i], Credits_Way(kEnding1_Xvel, 1, i)));
         }
         Credits_HandleSceneFade();
     }
@@ -1845,7 +1860,7 @@ public static partial class Ending
                 if (R16 >= VersionTables.Word("kCreditsSprite_ShowFrom", 0x180))
                 {
                     sprite_y_vel[k] = 4;
-                    if (sprite_y_lo[k] != 0x7c)
+                    if (sprite_y_lo[k] != (ParallelWorlds.On ? 0xd6 : 0x7c))   // (0E:AA15)
                         Sprite_MoveXY(k);
                 }
                 k--;
@@ -1991,8 +2006,8 @@ public static partial class Ending
                 sprite_graphics[k] = (byte)(frame_counter & 1);
                 if (sprite_graphics[k] == 0)
                 {
-                    sprite_x_vel[k] += unchecked((byte)(((sprite_x_lo[k] - 0x80) & 0x80) != 0 ? 1 : -1));
-                    sprite_y_vel[k] += unchecked((byte)(((sprite_y_lo[k] - 0xb0) & 0x80) != 0 ? 1 : -1));
+                    sprite_x_vel[k] += unchecked((byte)(((sprite_x_lo[k] - (ParallelWorlds.On ? 0xb0 : 0x80)) & 0x80) != 0 ? 1 : -1));
+                    sprite_y_vel[k] += unchecked((byte)(((sprite_y_lo[k] - (ParallelWorlds.On ? 0x80 : 0xb0)) & 0x80) != 0 ? 1 : -1));
                     Sprite_MoveXY(k);
                 }
 
@@ -2095,7 +2110,7 @@ public static partial class Ending
                 break;
             case 15:
                 j = Assets.GetAssetU8(Assets.kGeneratedEndSequence15_idx, frame_counter) & 3;  // kGeneratedEndSequence15[frame_counter]
-                Credits_SpriteDraw_AddSparkle(2, kEnding_Case15_X[j], kEnding_Case15_Y[j]);
+                Credits_SpriteDraw_AddSparkle(2, kEnding_Case15_X[j], VersionTables.Bytes("kEnding_Case15_Y", kEnding_Case15_Y)[j]);
                 k = 2;
                 sprite_type[k] = 0x62;
                 sprite_oam_flags[k] = 0x39;
@@ -2783,9 +2798,9 @@ public static partial class Ending
         Credits_FadeOutFixedCol();
         nmi_disable_core_updates = 1;
         Credits_AnimateTheTriangles();
-        if (GameHost.Story.CreditsAreFast() || (GameCode.Has(CodeDifference.CreditsPalFadeCounters) ? Credits_PalScrollStep() : (frame_counter & 3) == 0))
+        if (GameHost.Story.CreditsAreFast() || (GameCode.Has(CodeDifference.CreditsPalFadeCounters) ? Credits_PalScrollStep() : (frame_counter & (ParallelWorlds.On ? 1 : 3)) == 0))   // (0E:BD9D: its staff roll is longer and twice as fast)
         {
-            if (++BG2HOFS_copy2 == 0xc00)
+            if (++BG2HOFS_copy2 == (ParallelWorlds.On ? 0x18d8 : 0xc00))
                 PpuWrite(0x08, 0x13); // BG2SC
             {
                 RoomBounds rb = room_bounds_y;
@@ -2795,7 +2810,7 @@ public static partial class Ending
                 rb.b1 = (ushort)(rb.a1 >> 1);
                 room_bounds_y = rb;
             }
-            if (BG3VOFS_copy2 == 3288)
+            if (BG3VOFS_copy2 == (ParallelWorlds.On ? 0x19b0 : 3288))
             {
                 R16 = 0x80;
                 submodule_index++;
@@ -2839,7 +2854,7 @@ public static partial class Ending
 
         if (R18 < CreditsLines)
         {
-            int src = Assets.GetAssetU16(Assets.kEnding_Credits_Offs_idx, R18);  // &kEnding_Credits_Text[kEnding_Credits_Offs[R18]]
+            int src = Assets.GetAssetU16(Assets.kEnding_Credits_Offs_idx, ParallelWorlds.CreditsLine(R18));  // &kEnding_Credits_Text[kEnding_Credits_Offs[R18]]
             if (Assets.GetAssetU8(Assets.kEnding_Credits_Text_idx, src) != 0xff)
             {
                 Set_vram_upload_data(dst++, swap16((ushort)(R16 + Assets.GetAssetU8(Assets.kEnding_Credits_Text_idx, src++))));
@@ -2852,13 +2867,20 @@ public static partial class Ending
                 } while (--n != 0);
             }
 
-            if (GameHost.Story.CreditsTellDeaths && ((ending_which_dung & 1) != 0 || R18 * 2 == kEnding_Digits_ScrollY[ending_which_dung >> 1]))
+            if (GameHost.Story.CreditsTellDeaths && ((ending_which_dung & 1) != 0 || ending_which_dung >> 1 < kEnding_Digits_ScrollY.Length && R18 * 2 == kEnding_Digits_ScrollY[ending_which_dung >> 1]))
             {
                 int t = VersionTables.Words("kEnding_Credits_DigitChar", kEnding_Credits_DigitChar)[ending_which_dung & 1];   // (a version's own digits)
                 BitConverter.TryWriteBytes(Ram.g_ram.AsSpan(0xce), (ushort)t);  // WORD(g_ram[0xce]) = t
 
                 Set_vram_upload_data(dst + 0, swap16((ushort)(R16 + 0x19)));
                 Set_vram_upload_data(dst + 1, 0x500);
+
+                if (ParallelWorlds.On)
+                {
+                    dst = ParallelWorlds.CreditsStatistic(ending_which_dung >> 1, dst, t);
+                    ending_which_dung++;
+                    goto lineDone;
+                }
 
                 ushort deaths = Get_deaths_per_palace(kEnding_Func9_Tab2[ending_which_dung >> 1]);
                 if (deaths >= 1000)
@@ -2872,6 +2894,7 @@ public static partial class Ending
             }
         }
 
+    lineDone:
         R16 += 0x20;
         if ((R16 & 0x3ff) == 0)
             R16 = (ushort)((R16 & 0x6800) ^ 0x800);

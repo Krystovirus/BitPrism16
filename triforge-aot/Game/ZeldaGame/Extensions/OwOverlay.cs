@@ -37,6 +37,7 @@ public static class OwOverlay
 
     /// <summary>The overlay an area has now (Overworld_LoadOverlays2), 0x96: none.</summary>
     private static int OverlayOf(int area) =>
+        ParallelWorlds.On ? kNone :   // (other areas have them there: OpenWorld.OverlayKind)
         IsWoods(area) ? (area & 0x40) == 0 && (Get_save_ow_event_info(0x80) & 0x40) != 0 ? kCanopy : kFog
         : IsSwamp(area) && (Get_save_ow_event_info(0x70) & 0x20) == 0 ? kRain : kNone;
 
@@ -106,8 +107,18 @@ public static class OwOverlay
         o.IsOnGround = id == kFog && Config.Instance.EnhAtmosphere;   // (ZeldaRtl: the fog pinned to the ground)
         // (a larger picture's, a mod's camera farther away: what it has more of the world lies around it)
         int moreX = ppu.Grown ? ppu.viewShiftX - ppu.ownShiftX : 0, moreY = ppu.Grown ? ppu.viewShiftY - ppu.ownShiftY : 0;
-        o.X = x + ((ppu.viewShiftX - moreX) * part >> 2) + moreX;
-        o.Y = y - ((ppu.viewShiftY - moreY) * part >> 2) - moreY;
+        // To the quarter of a pixel, as the game's own layer (ZeldaRtl.ShiftBg1): its scroll and the camera's shift cut to whole
+        // pixels each on its own, it trembled by a pixel where the camera moves in a wide picture that stands still.
+        if (isLive && part != 0)
+            (o.X, o.Y) = (x + ppu.bg1ShiftX, y - ppu.bg1ShiftY);
+        else
+        {
+            // (a picture between two frames: on its own camera)
+            int partX = part == 0 ? 0 : (int)(s_scrollX >> 14 & 3) + (ppu.interpOn ? ppu.interpH[1] * part : 0);
+            int partY = part == 0 ? 0 : (int)(s_scrollY >> 14 & 3) + (ppu.interpOn ? ppu.interpV[1] * part : 0);
+            o.X = x + ((ppu.viewShiftX - moreX) * part + partX >> 2) + moreX;
+            o.Y = y + (partY - (ppu.viewShiftY - moreY) * part >> 2) - moreY;
+        }
         o.IsHalf = !isLive || (CGADSUB_copy & 0x40) != 0;   // (not half: the rain's lightning)
         o.ReplacesGame = isLive;
         ppu.placedOverlay = o;

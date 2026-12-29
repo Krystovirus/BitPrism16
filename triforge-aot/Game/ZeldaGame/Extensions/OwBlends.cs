@@ -41,7 +41,7 @@ public static partial class OwBlends
     public static void BeforeDraw(Ppu ppu, bool on)
     {
         s_tiles.Clear();
-        if (on)
+        if (on && !ParallelWorlds.On)   // (all of it for places of the game's own map)
         {
             for (int i = 0; i < s_places.Length; i++)
                 Lay(ppu, i);
@@ -170,6 +170,8 @@ public static partial class OwBlends
     /// tile under the tree (kOnTop: the trees given before for that place), the tree's and its sides that show what is under it.</summary>
     public static IEnumerable<(int X, int Y, int Under, int Tree, int Sides)> OnMap(bool isDark, int[] map)
     {
+        if (ParallelWorlds.On)
+            yield break;
         foreach (var (x, y, cliff, side, tree, isTreeLeft) in s_places)
             if (map[y * 256 + x] == cliff && map[y * 256 + (isTreeLeft ? x - 1 : x + 1)] == tree)
                 yield return (x, y, cliff, side, isTreeLeft ? kRight : kLeft);

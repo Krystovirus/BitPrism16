@@ -8,12 +8,13 @@ public static partial class Hud
 {
     // --- Constants ---
     private const int kNewStyleInventory = 0;
-    private const int kHudItemCount = kNewStyleInventory != 0 ? 24 : 20;
+    private static int kHudItemCount => kNewStyleInventory != 0 || PwMenu ? 24 : 20;
+    private static int kHudItemsPerRow => kNewStyleInventory != 0 || PwMenu ? 6 : 5;
 
     private const int kHudItem_Bombs = 4;
     private const int kHudItem_Mushroom = 5;
     private const int kHudItem_Hammer = 12;
-    private const int kHudItem_Flute = 13;
+    internal const int kHudItem_Flute = 13;
     private const int kHudItem_BookMudora = 15;
     private const int kHudItem_BottleOld = 16;
     private const int kHudItem_Shovel = 16;
@@ -78,8 +79,10 @@ public static partial class Hud
     private static byte get_link_item(int offset) => g_ram[0xF340 + offset];
 
     // --- Lookup tables ---
-    public static readonly byte[] kMaxBombsForLevel = { 10, 15, 20, 25, 30, 35, 40, 50 };
-    public static readonly byte[] kMaxArrowsForLevel = { 30, 35, 40, 45, 50, 55, 60, 70 };
+    public static byte[] kMaxBombsForLevel => VersionTables.Bytes("kMaxBombsForLevel", kMaxBombsForLevel_Own);
+    private static readonly byte[] kMaxBombsForLevel_Own = { 10, 15, 20, 25, 30, 35, 40, 50 };
+    public static byte[] kMaxArrowsForLevel => VersionTables.Bytes("kMaxArrowsForLevel", kMaxArrowsForLevel_Own);
+    private static readonly byte[] kMaxArrowsForLevel_Own = { 30, 35, 40, 45, 50, 55, 60, 70 };
     private static readonly byte[] kMaxHealthForLevel = { 9, 9, 9, 9, 9, 9, 9, 9, 17, 17, 17, 17, 17, 17, 17, 25, 25, 25, 25, 25, 25 };
 
     private static readonly ushort[] kHudItemInVramPtr_New = {
@@ -96,7 +99,7 @@ public static partial class Hud
         (ushort)HUDXY(4, 16), (ushort)HUDXY(7, 16), (ushort)HUDXY(10, 16), (ushort)HUDXY(13, 16), (ushort)HUDXY(16, 16),
     };
 
-    private static ushort[] kHudItemInVramPtr => kNewStyleInventory != 0 ? kHudItemInVramPtr_New : kHudItemInVramPtr_Old;
+    private static ushort[] kHudItemInVramPtr => PwMenu ? PwMenuPlaces : kNewStyleInventory != 0 ? kHudItemInVramPtr_New : kHudItemInVramPtr_Old;
 
     // --- Item graphics tables ---
     private static readonly ItemBoxGfx[] kHudItemBottles = {
@@ -532,6 +535,9 @@ public static partial class Hud
         SetItemByIndex(itemIdx, item);
     }
 
+    // the floor's sign, a row lower in the wide status display (0A:FD28)
+    private static int FloorSign => PwStatus ? 32 : 0;
+
     public static void Hud_FloorIndicator()
     {
         ushort a = hud_floor_changed_timer;
@@ -548,10 +554,10 @@ public static partial class Hud
 
         // port: the tiles around the floor's number, a version's own (VersionTables)
         ushort[] kBase = VersionTables.Words("kHudFloorIndicator_Base", new ushort[] { 0x251e, 0x251f, 0x2520, 0x250f });   // f2, 134, 132, f4
-        hud_write(0xf2 / 2, kBase[0]);
-        hud_write(0x134 / 2, kBase[1]);
-        hud_write(0x132 / 2, kBase[2]);
-        hud_write(0xf4 / 2, kBase[3]);
+        hud_write(FloorSign + 0xf2 / 2, kBase[0]);
+        hud_write(FloorSign + 0x134 / 2, kBase[1]);
+        hud_write(FloorSign + 0x132 / 2, kBase[2]);
+        hud_write(FloorSign + 0xf4 / 2, kBase[3]);
 
         int k = 0, j;
 
@@ -581,17 +587,17 @@ public static partial class Hud
             Hud_RemoveSuperBombIndicator();   // port: a mod's dungeon higher or deeper than the game has numbers for: none shown
             return;
         }
-        hud_write(k + 0xf2 / 2, kDungFloorIndicator_Gfx0[j]);
-        hud_write(k + 0x132 / 2, kDungFloorIndicator_Gfx1[j]);
+        hud_write(k + FloorSign + 0xf2 / 2, kDungFloorIndicator_Gfx0[j]);
+        hud_write(k + FloorSign + 0x132 / 2, kDungFloorIndicator_Gfx1[j]);
         flag_update_hud_in_nmi++;
     }
 
     public static void Hud_RemoveSuperBombIndicator()
     {
-        hud_write(0xf2 / 2, 0x7f);
-        hud_write(0x132 / 2, 0x7f);
-        hud_write(0xf4 / 2, 0x7f);
-        hud_write(0x134 / 2, 0x7f);
+        hud_write(FloorSign + 0xf2 / 2, 0x7f);
+        hud_write(FloorSign + 0x132 / 2, 0x7f);
+        hud_write(FloorSign + 0xf4 / 2, 0x7f);
+        hud_write(FloorSign + 0x134 / 2, 0x7f);
     }
 
     public static void Hud_SuperBombIndicator()
@@ -617,19 +623,19 @@ public static partial class Hud
         int q = super_bomb_indicator_unk2 / 10;
 
         int j2 = sign8(r - 1) ? 9 : r - 1;
-        hud_write(0xf4 / 2, kDungFloorIndicator_Gfx0[j2]);
-        hud_write(0x134 / 2, kDungFloorIndicator_Gfx1[j2]);
+        hud_write(FloorSign + 0xf4 / 2, kDungFloorIndicator_Gfx0[j2]);
+        hud_write(FloorSign + 0x134 / 2, kDungFloorIndicator_Gfx1[j2]);
 
         j2 = sign8(q - 1) ? 10 : q - 1;
-        hud_write(0xf2 / 2, kDungFloorIndicator_Gfx0[j2]);
-        hud_write(0x132 / 2, kDungFloorIndicator_Gfx1[j2]);
+        hud_write(FloorSign + 0xf2 / 2, kDungFloorIndicator_Gfx0[j2]);
+        hud_write(FloorSign + 0x132 / 2, kDungFloorIndicator_Gfx1[j2]);
     }
 
     internal static int MaxRupees()
     {
         if (GameHost.Items.RupeeCapacity is >= 0 and var own)   // port: the host's own
             return own;
-        return (Features.enhanced_features0 & kFeatures0_CarryMoreRupees) != 0 ? 9999 : 999;
+        return (Features.enhanced_features0 & kFeatures0_CarryMoreRupees) != 0 || ParallelWorlds.On ? 9999 : 999;
     }
 
     public static void Hud_RefillLogic()
@@ -742,6 +748,11 @@ public static partial class Hud
             link_health_current = link_health_capacity;
             link_hearts_filler = 0;
         }
+        if (PwStatus)
+        {
+            PwStatus_EachFrame();
+            return;
+        }
         Hud_Update_Hearts();
         Hud_Update_Magic();
         Hud_Update_Inventory();
@@ -795,13 +806,22 @@ public static partial class Hud
 
     private static void Hud_Init()
     {
+        if (PwMenu)
+            PwMenu_FindBottle();
         Hud_SearchForEquippedItem();
         ModItems_OnMenuOpen();   // port: mods' items page
         GameHost.Menus.OnItemMenuOpened();   // port: the mods' inventory pages, the game's first
-        Hud_DrawYButtonItems();
-        Hud_DrawAbilityBox();
-        Hud_DrawProgressIcons();
-        Hud_DrawEquipmentBox();
+        if (PwMenu)
+        {
+            PwMenu_Draw();
+        }
+        else
+        {
+            Hud_DrawYButtonItems();
+            Hud_DrawAbilityBox();
+            Hud_DrawProgressIcons();
+            Hud_DrawEquipmentBox();
+        }
         Hud_DrawSelectedYButtonItem();
 
         if (Hud_HaveAnyItems())
@@ -814,7 +834,7 @@ public static partial class Hud
             else if (link_item_bottle_index == 0)
                 link_item_bottle_index = (byte)(first_bottle + 1);
 
-            if (hud_cur_item == kHudItem_BottleOld && kNewStyleInventory == 0)
+            if (hud_cur_item == kHudItem_BottleOld && kNewStyleInventory == 0 && !PwMenu)
             {
                 timer_for_flashing_circle = 16;
                 Hud_DrawBottleMenu();
@@ -845,7 +865,7 @@ public static partial class Hud
 
             Hud_DrawSelectedYButtonItem();
 
-            overworld_map_state = (hud_cur_item == kHudItem_BottleOld && kNewStyleInventory == 0) ? (byte)10 : (byte)4;
+            overworld_map_state = (hud_cur_item == kHudItem_BottleOld && kNewStyleInventory == 0 && !PwMenu) ? (byte)10 : (byte)4;
         }
         else
         {
@@ -869,7 +889,7 @@ public static partial class Hud
             return link_item_flute >= 1;
 
         if (item >= kHudItem_Bottle1)
-            return get_link_bottle_info(item - kHudItem_Bottle1) != 0;
+            return get_link_bottle_info(item - kHudItem_Bottle1) != 0 && PwMenu_BottleFound(item);
 
         return get_link_item(item - 1) != 0;
     }
@@ -894,14 +914,14 @@ public static partial class Hud
     {
         do
         {
-            for (int i = 0; i < (kNewStyleInventory != 0 ? 6 : 5); i++)
+            for (int i = 0; i < (kHudItemsPerRow); i++)
                 Hud_GotoPrevItem(itemIdx, 1);
         } while (!Hud_DoWeHaveThisItem(GetItemByIndex(itemIdx)));
     }
 
     private static void Hud_EquipItemBelow(int itemIdx)
     {
-        int num = GetItemByIndex(itemIdx) == 0 ? 1 : (kNewStyleInventory != 0 ? 6 : 5);
+        int num = GetItemByIndex(itemIdx) == 0 ? 1 : (kHudItemsPerRow);
         do
         {
             for (int i = 0; i < num; i++)
@@ -968,9 +988,9 @@ public static partial class Hud
         if ((joypad1H_last & kJoypadH_Y) != 0 && (joypad1L_last & kJoypadL_X) == 0 && (Features.enhanced_features0 & kFeatures0_SwitchLR) != 0)
         {
             if ((filtered_joypad_H & kJoypadH_Up) != 0)
-                Hud_ReorderItem(kNewStyleInventory != 0 ? -6 : -5);
+                Hud_ReorderItem(-kHudItemsPerRow);
             else if ((filtered_joypad_H & kJoypadH_Down) != 0)
-                Hud_ReorderItem(kNewStyleInventory != 0 ? 6 : 5);
+                Hud_ReorderItem(kHudItemsPerRow);
             else if ((filtered_joypad_H & kJoypadH_Left) != 0)
                 Hud_ReorderItem(-1);
             else if ((filtered_joypad_H & kJoypadH_Right) != 0)
@@ -1009,7 +1029,7 @@ public static partial class Hud
         }
         Hud_DrawYButtonItems();
         Hud_DrawSelectedYButtonItem();
-        if (hud_cur_item == kHudItem_BottleOld && kNewStyleInventory == 0 && !s_modPage)
+        if (hud_cur_item == kHudItem_BottleOld && kNewStyleInventory == 0 && !PwMenu && !s_modPage)
             overworld_map_state = 7;
 
         nmi_subroutine_index = 1;
@@ -1040,6 +1060,8 @@ public static partial class Hud
             8,  7, 12, 21, 18, 13,
             19, 20, 11, 11, 11, 11,
         ];
+        if (PwMenu && item >= kHudItem_Bottle1)
+            return 11;   // (its table's 16th item, where a bottle is once on Y)
         return kNewStyleInventory != 0 ? kHudItemToItemNew[item] : kHudItemToItemOrg[item];
     }
 
@@ -1234,6 +1256,8 @@ public static partial class Hud
     {
         if (i <= 0)
             return kHudItemEmpty[0];
+        if (PwMenu)
+            return PwIconNow(i);
 
         if (i >= kHudItem_Bottle1)
             return kHudItemBottles[get_link_bottle_info(i - kHudItem_Bottle1)];
@@ -1305,6 +1329,11 @@ public static partial class Hud
 
     private static void Hud_DrawYButtonItems()
     {
+        if (PwMenu)
+        {
+            PwMenu_DrawItems();
+            return;
+        }
         int x = kNewStyleInventory != 0 ? 0 : 1;
 
         int btn_index = GetCurrentItemButtonIndex();
@@ -1357,9 +1386,11 @@ public static partial class Hud
         int x = kNewStyleInventory != 0 ? 0 : 1;
         Hud_DrawBox(0, x, 21, 19, 29, 1);
 
-        bool aligned = GameCode.Has(CodeDifference.AbilityTextInFoursAligned);
+        // The Chinese ROM uses aligned rows, while its code follows Japan 1.0's four-word routine.
+        bool chineseAligned = ChineseRomUi.Active() && GameCode.Has(CodeDifference.AbilityTextInFours);
+        bool aligned = GameCode.Has(CodeDifference.AbilityTextInFoursAligned) || chineseAligned;
         bool fours = aligned || GameCode.Has(CodeDifference.AbilityTextInFours);
-        int column = aligned ? VersionTables.Byte("kHudAbilityText_Column", 4) : 3;   // (the four words' and the gloves')
+        int column = aligned ? VersionTables.Byte("kHudAbilityText_Column", chineseAligned ? (byte)3 : (byte)4) : 3;   // (the four words' and the gloves')
         if (fours)
         {
             Hud_DrawAbilityTextInFours(kHudAbilityText, aligned, column);
@@ -1466,6 +1497,12 @@ public static partial class Hud
 
     private static void Hud_DrawSelectedYButtonItem()
     {
+        ChineseRomUi.ClearItemDescription();
+        if (PwMenu)
+        {
+            PwMenu_DrawSelected();
+            return;
+        }
         int dstBoxBase = kNewStyleInventory != 0 ? 1 : 0;
 
         int btn_index = GetCurrentItemButtonIndex();
@@ -1486,6 +1523,7 @@ public static partial class Hud
 
         var (src_p, src_offset) = Hud_ItemName(item, btn_index);
         Hud_DrawNxN(dstBoxBase + HUDXY(22, 8), src_p, src_offset, 8, 2);
+        ChineseRomUi.SetItemDescription(item, 0);
     }
 
     // port: the name of an item as the menu shows it, eight tiles by two (apart from the C's function: Hud_ItemLine shows it too)
@@ -1695,7 +1733,7 @@ public static partial class Hud
         if (--animate_heart_refill_countdown != 0)
             return;
         ushort n = (ushort)(((ushort)((link_health_current & ~7) - 1) >> 3) << 1);
-        int pBase = HUDXY(20, 1);
+        int pBase = PwStatus ? kPwHearts : HUDXY(20, 1);
         if (n >= 20)
         {
             n -= 20;
@@ -1742,6 +1780,11 @@ public static partial class Hud
 
     private static void Hud_UpdateItemBox()
     {
+        if (PwStatus)
+        {
+            PwStatus_ItemBox();
+            return;
+        }
         if (ModItems_Equipped)   // port: a mod's item on Y; the mods' layer draws its icon over the box
             Hud_DrawItem_Hud(HUDXY(5, 1), kModItemEmpty);
         else if (hud_cur_item != 0)
@@ -1766,6 +1809,11 @@ public static partial class Hud
 
     private static void Hud_Update_Hearts()
     {
+        if (PwStatus)
+        {
+            PwStatus_Hearts();
+            return;
+        }
         if (ExtStats.On) { Hud_Update_HeartsExt(); return; }   // port: Link's counters past the game's limits (mods)
         ReadOnlySpan<ushort> kHudItemBoxTab1 = [0x24A2, 0x24A2, 0x24A2];
         ReadOnlySpan<ushort> kHudItemBoxTab2 = [0x24A2, 0x24A1, 0x24A0];
@@ -1775,6 +1823,8 @@ public static partial class Hud
 
     private static void Hud_Update_Magic()
     {
+        if (PwStatus)
+            return;   // (in PwStatus_Counters)
         int dst = HUDXY(2, 0);
         if (link_magic_consumption >= 1)
         {
@@ -1792,6 +1842,11 @@ public static partial class Hud
 
     private static void Hud_Update_Inventory()
     {
+        if (PwStatus)
+        {
+            PwStatus_Counters();
+            return;
+        }
         if (ExtStats.On) { Hud_Update_InventoryExt(); return; }   // port: Link's counters past the game's limits (mods)
         byte[] d = new byte[4];
         Hud_IntToDecimal(link_rupees_actual, d);
@@ -1859,6 +1914,11 @@ public static partial class Hud
 
     public static void Hud_Rebuild()
     {
+        if (PwStatus)
+        {
+            PwStatus_Rebuild();
+            return;
+        }
         if (hud_read(HUDXY(8, 2)) == 0)
         {
             for (int i = 0; i < 165; i++)
@@ -1894,7 +1954,7 @@ public static partial class Hud
     public static ushort[] Hud_GetItemBoxPtr(int item)
     {
         // kHudItemBoxGfxPtrs[item]->v: flattened so callers can do pointer arithmetic (4 uint16 per entry)
-        ItemBoxGfx[] t = kHudItemBoxGfxPtrs[item];
+        ItemBoxGfx[] t = PwMenu ? PwIconsOf(item) : kHudItemBoxGfxPtrs[item];
         ushort[] v = new ushort[t.Length * 4];
         for (int i = 0; i < t.Length; i++)
         {
@@ -1919,7 +1979,7 @@ public static partial class Hud
         else
             return;
 
-        byte item = hud_cur_item;
+        byte item = ItemOnY, bottle = link_item_bottle_index;
         for (int i = 0; i < kHudItemCount; i++)
         {
             if (!direction)
@@ -1928,17 +1988,19 @@ public static partial class Hud
                 Hud_GotoNextItem_Direct(ref item, 1);
             if (Hud_DoWeHaveThisItem(item) && ((Features.enhanced_features0 & kFeatures0_SwitchLRLimit) == 0 || Hud_GetItemPosition(item) <= 3))
             {
-                if (item != hud_cur_item)
+                link_item_bottle_index = bottle;   // (a bottle looked at is not yet the one in use)
+                if (item != ItemOnY)
                 {
-                    hud_cur_item = item;
+                    PutOnY(item);
                     sound_effect_2 = 32;
                     Hud_UpdateEquippedItem();
                     Hud_UpdateItemBox();
                     flag_update_hud_in_nmi++;
                 }
-                break;
+                return;
             }
         }
+        link_item_bottle_index = bottle;
     }
 
     // Direct ref-based versions for Hud_HandleItemSwitchInputs (operates on local var)

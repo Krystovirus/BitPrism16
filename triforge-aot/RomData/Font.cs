@@ -13,6 +13,7 @@ internal static class Font
     private static readonly Dictionary<string, (int Addr, int Count, int WidthAddr, int WidthCount)> kFontTypes = new()
     {
         ["us"] = (0x8e8000, 256, 0x8ECADF, 99),
+        ["pw"] = (0x8e8000, 256, 0x8ECADF, 99),
         ["de"] = (0xCC6E8, 256, 0x8CDECF, 112),
         ["fr"] = (0xCC6E8, 256, 0x8CDEAF, 112),
         ["fr-c"] = (0xCD078, 256, 0x8CE83F, 112),

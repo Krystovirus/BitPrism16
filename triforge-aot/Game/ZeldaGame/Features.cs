@@ -53,6 +53,7 @@ public enum Features0 : uint
     PotsWithFirstSword = 2097152,  // port-only (not in zelda3)
     ItemLine = 4194304,            // port-only (not in zelda3)
     AutomaticTranslation = 8388608, // port-only (not in zelda3)
+    LeftHanded = 16777216,         // port-only (not in zelda3)
 }
 
 /// <summary>
@@ -98,6 +99,9 @@ public static class Features
     // Port-only, not in zelda3: once Link has the Book of Mudora, A reads the ancient texts as the book on Y does
     // (Extensions/AutomaticTranslation.cs).
     public const uint kFeatures0_AutomaticTranslation = 8388608;
+    // Port-only, not in zelda3: facing right too, Link has his sword in his left hand and his shield on his right arm
+    // (Extensions/LeftHanded.cs).
+    public const uint kFeatures0_LeftHanded = 16777216;
 
     public static uint g_wanted_zelda_features;
 

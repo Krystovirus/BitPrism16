@@ -79,6 +79,9 @@ public static class LinkMoving
         player_near_pit_state = 0;
     }
 
+    /// <summary>He is off the ground, hurt, or in deep water.</summary>
+    public static bool IsUp => link_auxiliary_state != 0 || link_incapacitated_timer != 0 || link_is_in_deep_water != 0 || player_near_pit_state != 0;
+
     /// <summary>The game took him: hurt, falling, swimming, hopping down a ledge.</summary>
     public static bool IsTaken =>
         link_player_handler_state != Player.kPlayerState_Ground || link_auxiliary_state != 0 || link_incapacitated_timer != 0 || link_is_in_deep_water != 0;

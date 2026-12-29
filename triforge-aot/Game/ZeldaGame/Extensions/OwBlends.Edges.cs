@@ -85,6 +85,8 @@ public static partial class OwBlends
     /// map's, the part of it (in pixels) and whether it is upside down.</summary>
     public static IEnumerable<(int X, int Y, int Tile, int Left, int Top, int Right, int Bottom, bool IsUpsideDown)> EdgesOnMap(bool isDark, int[] map)
     {
+        if (ParallelWorlds.On)
+            yield break;
         foreach (var edge in s_edges)
             for (int i = 0; i < edge.Wide * edge.High; i++)
             {

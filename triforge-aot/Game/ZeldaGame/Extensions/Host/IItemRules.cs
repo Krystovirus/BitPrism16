@@ -51,6 +51,10 @@ public interface IItemRules
 
     /// <summary>The prize that drops in place of the game's prize <paramref name="type"/>.</summary>
     byte Prize(byte type);
+    /// <summary>What a beaten enemy would leave by chance does not come: something else does (keys always come).</summary>
+    bool NoPrize(int sprite);
+    /// <summary>What a pot, a bush or a rock hides does not come: something else does (keys and switches always come).</summary>
+    bool NoSecret(int kind);
     /// <summary>What lies under a pot or in the grass, and what the bottle seller gives for the fish: the game's sprite given.</summary>
     byte HiddenPrize(byte type);
     /// <summary>The prizes' tables, null / -1 the game's: the enemies' 56, a pulled tree's three, the rupee crab's each

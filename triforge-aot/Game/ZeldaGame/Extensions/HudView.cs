@@ -16,16 +16,17 @@ namespace Triforge.ZeldaGame;
 /// </summary>
 public static class HudView
 {
-    /// <summary>The HUD's tiles: 165, 32 a row (hud_tile_indices_buffer).</summary>
-    internal const int Size = 165;
+    /// <summary>The HUD's tiles: 165, 32 a row (hud_tile_indices_buffer); a version's own display has more.</summary>
+    internal static int Size => Hud.StatusDisplayTiles;
+    private const int kTopRows = 5 * kColumns;
     private const int kColumns = 32, kMap = 0x6040, kTopRow = 2;   // (its place in the video memory: BG3's third row)
     private const ushort kBlank = 0x207f;
-    private const int kPieces = 8;
+    private const int kPieces = 9;
 
     /// <summary>The player moves the pieces: each is drawn, those the game shows only at times too.</summary>
     public static bool Editing { get; set; }
 
-    private static readonly ushort[] s_shown = new ushort[Size];   // the HUD's tiles last sent to the video memory
+    private static readonly ushort[] s_shown = new ushort[Hud.kStatusTilesMost];   // the HUD's tiles last sent to the video memory
     private static bool s_sent;
     private static readonly List<(int At, ushort Tile)> s_left = new();
     private static readonly Ppu.ExtImage[] s_images = new Ppu.ExtImage[kPieces];
@@ -45,7 +46,7 @@ public static class HudView
     {
         var (x, y, w, h) = Hud.PieceTiles(piece);
         var (dx, dy, hidden) = Moved(piece);
-        return hidden ? default : ((x + dx) * 8, (y + dy + kTopRow) * 8 - 1, w * 8, h * 8);
+        return hidden || w == 0 ? default : ((x + dx) * 8, (y + dy + kTopRow) * 8 - 1, w * 8, h * 8);
     }
 
     /// <summary>The HUD's tiles went to the video memory (NMI).</summary>
@@ -59,16 +60,26 @@ public static class HudView
     private static bool HudIsThere(Ppu ppu)
     {
         var now = ppu.vram.AsSpan(kMap, Size);
-        if (s_sent && now.SequenceEqual(s_shown))
+        if (s_sent && now.SequenceEqual(s_shown.AsSpan(0, Size)))
             return true;
+        if (main_module_index < 6)
+            return false;
         // a state loaded brought its own: as the game's buffer says
         var tiles = new ushort[Size];
         for (int i = 0; i < Size; i++)
             tiles[i] = Get_hud_tile_indices_buffer(i);
         if (GameHost.Menus.LaysOutHud)
             GameHost.Menus.LayoutHud(tiles);
-        if (main_module_index < 6 || !now.SequenceEqual(tiles))
-            return false;
+        if (!now.SequenceEqual(tiles))
+        {
+            // (a display as high as the picture: a message's box may be on its lower rows, those above are as they were)
+            if (Size <= kTopRows + kColumns)
+                return false;
+            if (s_sent && now[..kTopRows].SequenceEqual(s_shown.AsSpan(0, kTopRows)))
+                return true;
+            if (!now[..kTopRows].SequenceEqual(tiles.AsSpan(0, kTopRows)))
+                return false;
+        }
         Sent(tiles);
         return true;
     }
@@ -94,7 +105,7 @@ public static class HudView
             spot[i] = GameHost.Services.HudPlace((HudPiece)i);
         // The box of Y has no left side of its own: it is the magic meter's right one. Apart, each gets the whole.
         var magic = Moved(HudPiece.Magic);
-        bool joined = magic == Moved(HudPiece.ItemBox) && !magic.Hidden;
+        bool joined = !Hud.StatusIsHigh && magic == Moved(HudPiece.ItemBox) && !magic.Hidden;
         bool apart = joined && spot[0] != spot[1];
 
         if (there)
@@ -102,7 +113,7 @@ public static class HudView
         if (away)
         {
             for (int at = kMap; at < kMap + Size; at++)
-                if ((ppu.vram[at] & 0x3ff) != 0x7f)
+                if ((ppu.vram[at] & 0x3ff) != 0x7f && !WrittenOver(ppu, at - kMap))
                 {
                     s_left.Add((at, ppu.vram[at]));
                     ppu.vram[at] = kBlank;
@@ -110,7 +121,7 @@ public static class HudView
             FinishSheet(ppu);
             return;
         }
-        var tiles = there ? ppu.vram.AsSpan(kMap, Size).ToArray() : s_ownTiles ??= Hud.SampleTiles();
+        var tiles = there ? (Hud.StatusIsHigh ? s_shown : ppu.vram.AsSpan(kMap, Size)).ToArray() : s_ownTiles ??= Hud.SampleTiles();
         if (!there)
             LoadOwn();
         for (int i = 0; i < kPieces; i++)
@@ -148,13 +159,15 @@ public static class HudView
         s_left.Clear();
     }
 
-    private static bool Large(HudPiece piece) => piece is HudPiece.Rupees or HudPiece.Bombs or HudPiece.Arrows or HudPiece.Keys && GameHost.Services.HudLargeNumbers;
+    // (Parallel Worlds: its rupees and keys are that high already; the bombs and arrows are counted at the foot of the item's box)
+    private static bool Large(HudPiece piece) => (piece is HudPiece.Rupees or HudPiece.Bombs or HudPiece.Arrows or HudPiece.Keys
+        || piece == HudPiece.ItemBox && Hud.StatusIsHigh) && GameHost.Services.HudLargeNumbers;
 
     private static void Piece(Ppu ppu, ushort[] tiles, HudPiece piece, HudSpot spot, bool apart, bool there)
     {
         var (x0, y0, w, h) = Hud.PieceTiles(piece);
         var (dx, dy, hidden) = Moved(piece);
-        if (hidden)
+        if (hidden || w == 0)
             return;
         (x0, y0) = (x0 + dx, y0 + dy);
         int side = apart && piece == HudPiece.ItemBox ? 1 : 0;   // (a column more on its left)
@@ -163,20 +176,20 @@ public static class HudView
         if (image == null || image.Width != wide || image.Height != high)
             image = new Ppu.ExtImage(wide, high, new ushort[wide * high]);
         Array.Clear(image.Pixels);
-        ushort At(int x, int y) => (uint)(x0 + x) < kColumns && y0 + y >= 0 && (y0 + y) * kColumns + x0 + x is >= 0 and < Size and var at ? tiles[at] : kBlank;
+        ushort At(int x, int y) => (uint)(x0 + x) < kColumns && y0 + y >= 0 && (y0 + y) * kColumns + x0 + x is >= 0 and var at && at < Size ? tiles[at] : kBlank;
         for (int y = 0; y < h; y++)
         {
             for (int x = 0; x < w; x++)
             {
                 ushort tile = At(x, y);
-                if (there && (tile & 0x3ff) != 0x7f && (uint)(x0 + x) < kColumns)
+                if (there && (tile & 0x3ff) != 0x7f && (uint)(x0 + x) < kColumns && !WrittenOver(ppu, (y0 + y) * kColumns + x0 + x))
                     s_left.Add((kMap + (y0 + y) * kColumns + x0 + x, tile));
                 if (Editing)
                     tile = Hud.SampleTile(piece, x, y, tile);
                 if (apart && piece == HudPiece.Magic && x == w - 1)
                     tile = (ushort)(At(0, y) ^ 0x4000);
                 if (HudDigits.Is(tile) && Large(piece))
-                    HudDigits.Draw(image, (x + side) * 8, y * 8, tile, (there ? ppu.cgram : s_ownColors).AsSpan((tile >> 10 & 7) * 4 + 1, 3));
+                    HudDigits.Draw(image, (x + side) * 8, Hud.StatusIsHigh ? (y + 1) * 8 - HudDigits.Height : y * 8, tile, (there ? ppu.cgram : s_ownColors).AsSpan((tile >> 10 & 7) * 4 + 1, 3), Hud.StatusIsHigh);
                 else
                     Tile(ppu, image, (x + side) * 8, y * 8, tile, there);
             }
@@ -192,7 +205,7 @@ public static class HudView
         bool begun = false;
         for (int at = 0; at < Size; at++)
         {
-            if ((tiles[at] & 0x3ff) == 0x7f || s_left.Exists(l => l.At == kMap + at))
+            if ((tiles[at] & 0x3ff) == 0x7f || Hud.StatusIsHigh && ((tiles[at] & 0x3ff) == 0 || WrittenOver(ppu, at)) || s_left.Exists(l => l.At == kMap + at))
                 continue;
             s_rest ??= new Ppu.ExtImage(kColumns * 8, (Size + kColumns - 1) / kColumns * 8, new ushort[kColumns * 8 * ((Size + kColumns - 1) / kColumns * 8)]);
             if (!begun)
@@ -223,6 +236,9 @@ public static class HudView
         s_sheet.Add(part, spot);
     }
 
+    // A message's box is on that tile of the HUD now (a display as high as the picture only).
+    private static bool WrittenOver(Ppu ppu, int at) => Hud.StatusIsHigh && (uint)at < Size && ppu.vram[kMap + at] != s_shown[at];
+
     // The game writes there on the same layer now (a message's box): the piece waits until it is gone.
     private static bool Covered(Ppu ppu, int x, int y, int w, int h)
     {
@@ -230,7 +246,7 @@ public static class HudView
             for (int c = Math.Max(0, x >> 3); c <= x + w - 1 >> 3 && c < kColumns; c++)
             {
                 int at = r * kColumns + c, own = at - kTopRow * kColumns;
-                if (own is >= 0 and < Size)
+                if (own >= 0 && own < Size && !WrittenOver(ppu, own))
                     continue;
                 if (Drawn(ppu, ppu.vram[0x6000 + at]))
                     return true;

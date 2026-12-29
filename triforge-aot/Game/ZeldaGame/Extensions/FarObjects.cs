@@ -17,6 +17,10 @@ public static class FarObjects
 
     /// <summary>How far the view is from where it stands, for the object running now.</summary>
     public static (short X, short Y) Off;
+
+    /// <summary>Where the picture's view stands (BG2HOFS_copy2, BG2VOFS_copy2), also while an object far from it runs.</summary>
+    public static int ViewX => (ushort)(BG2HOFS_copy2 - Off.X);
+    public static int ViewY => (ushort)(BG2VOFS_copy2 - Off.Y);
     private static int s_depth;
     private static readonly ulong[] s_before = new ulong[128];
 

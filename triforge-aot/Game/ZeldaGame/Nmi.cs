@@ -147,10 +147,10 @@ public static partial class Nmi
             Audio.ApuWrite(1, Ram.sound_effect_ambient);
             Ram.sound_effect_ambient = 0;
         }
-        Audio.ApuWrite(2, Ram.sound_effect_1);
-        Audio.ApuWrite(3, Ram.sound_effect_2);
+        byte effect1 = Ram.sound_effect_1, effect2 = Ram.sound_effect_2;
         Ram.sound_effect_1 = 0;
         Ram.sound_effect_2 = 0;
+        Audio.SendEffects(effect1, effect2);   // (port: told to the mods last, one may ask for another in its place: the next frame's)
     }
 
     // C: Interrupt_NMI (lines 138-153)
@@ -206,6 +206,7 @@ public static partial class Nmi
             CopyToVram(0x4000, linkGfx, Ram.dma_source_addr_3 - 0x8000, 0x40);
             CopyToVram(0x4020, linkGfx, Ram.dma_source_addr_4 - 0x8000, 0x40);
             CopyToVram(0x4040, linkGfx, Ram.dma_source_addr_5 - 0x8000, 0x20);
+            LeftHanded.Redraw(Env.vram);   // port
             if (LinkTrueColor.Tiles != null)
             {
                 // Port (modding): the same tiles of a mod's true color sheet for the PPU.
@@ -273,13 +274,13 @@ public static partial class Nmi
             {
                 // port: the HUD's parts moved or hidden (the editor's database): laid out on the way to the screen, the
                 // game's own buffer untouched
-                var tiles = new ushort[165];
-                for (int i = 0; i < 165; i++) tiles[i] = Ram.Get_hud_tile_indices_buffer(i);
+                var tiles = new ushort[Hud.StatusDisplayTiles];
+                for (int i = 0; i < tiles.Length; i++) tiles[i] = Ram.Get_hud_tile_indices_buffer(i);
                 GameHost.Menus.LayoutHud(tiles);
-                for (int i = 0; i < 165; i++) Env.vram[Ram.word_7E0219 + i] = tiles[i];
+                for (int i = 0; i < tiles.Length; i++) Env.vram[Ram.word_7E0219 + i] = tiles[i];
             }
             else
-                CopyToVram(Ram.word_7E0219, Ram.kRam_HudTileIndicesBuffer, 165 * 2);
+                CopyToVram(Ram.word_7E0219, Ram.kRam_HudTileIndicesBuffer, Hud.StatusDisplayTiles * 2);
             if (Ram.word_7E0219 == 0x6040)
                 HudView.Sent(Env.vram.AsSpan(0x6040, HudView.Size));   // port: what the HUD's pieces are drawn from
         }
@@ -384,6 +385,7 @@ public static partial class Nmi
         int idx = Ram.nmi_subroutine_index;
         Ram.nmi_subroutine_index = 0;
         kNmiSubroutines[idx]();
+        ChineseRomUi.AfterNmi();
     }
 
     /// <summary>Port (the open world's area switch): the NMI's upload of a part of the sprites' tiles (nmi_update_tilemap_dst), done now.</summary>

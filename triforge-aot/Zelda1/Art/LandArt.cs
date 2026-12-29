@@ -1,857 +1,412 @@
-using System;
-using System.Collections.Generic;
 using Triforge.Classic;
+using static Triforge.Classic.Paint;
 
 namespace Triforge.Zelda1.Art;
 
+/// <summary>
+/// The land outside, painted anew. The cartridge says what is where (a rock, a tree, the water: its own squares, read as the original reads them); how it
+/// looks is worked out here: cliffs with their layers and their lip, grass and earth that change from a place to the next, bushes and stones with
+/// their light and their shadow. A place is painted once and kept.
+/// </summary>
 internal sealed class LandArt
 {
-	private enum Kind : byte
-	{
-		Ground,
-		Sand,
-		Wall,
-		Object,
-		Tree,
-		Water,
-		Fall,
-		Wood,
-		Steps,
-		Hole
-	}
+    public const int Wide = World.TileMapWidth, High = World.TileMapHeight;
+    private const int Edge = 32, W = Wide + 2 * Edge, H = High + 2 * Edge;
 
-	private sealed class Earth
-	{
-		public uint Base;
+    private enum Kind : byte { Ground, Sand, Wall, Object, Tree, Water, Fall, Wood, Steps, Hole }
 
-		public uint Tuft;
+    private static readonly Kind[] s_kinds = MakeKinds();
 
-		public uint Light;
+    private static Kind[] MakeKinds()
+    {
+        var k = new Kind[256];
+        void Are(int from, int to, Kind kind) { for (int i = from; i <= to; i++) k[i] = kind; }
+        Are(0, 255, Kind.Object);
+        k[0x26] = Kind.Ground;
+        Are(0x78, 0x83, Kind.Water); Are(0x84, 0x87, Kind.Sand); Are(0x8D, 0x98, Kind.Water); Are(0x88, 0x8C, Kind.Fall);
+        Are(0x74, 0x77, Kind.Wood); Are(0x70, 0x73, Kind.Steps);
+        Are(0xC4, 0xC7, Kind.Tree); Are(0xCC, 0xDF, Kind.Wall);
+        k[0x24] = k[0xF3] = Kind.Hole;
+        return k;
+    }
 
-		public uint Speck;
+    /// <summary>The water's own colour here; its waves and its light are the shaders'.</summary>
+    public static readonly uint WaterColour = Hex(0x3888E0);
 
-		public uint Top;
+    /// <summary>A tile of water, no ground in it.</summary>
+    public static bool WholeWater(int tile) => tile is 0x88 or 0x8A or 0x8C or 0x8F or 0x90 or 0x93 or 0x95 or 0x96 && s_kinds[tile] == Kind.Water;
 
-		public uint TopTuft;
+    /// <summary>A tile's colour on a small map.</summary>
+    public static uint MapColour(int tile, int palette)
+    {
+        var e = EarthOf(palette);
+        return s_kinds[tile] switch
+        {
+            Kind.Water or Kind.Fall => Hex(0x3068C8), Kind.Wall => e.Grass ? e.Leaves[2] : e.Rock[2], Kind.Tree => e.Leaves[3], Kind.Sand => Hex(0xE0C888), Kind.Wood => s_wood[3],
+            _ => e.Base,
+        };
+    }
 
-		public uint[] Rock = Array.Empty<uint>();
+    // The earth of a place: its colours. Which one: the colours the original gives it (GetOuterPalette).
+    private sealed class Earth
+    {
+        public uint Base, Tuft, Light, Speck;          // the ground
+        public uint Top, TopTuft;                      // the ground on the cliffs
+        public uint[] Rock = [];                       // from the outline to the lip
+        public uint[] Leaves = [], Stone = [], Wood = [];
+        public bool Grass;
+    }
 
-		public uint[] Leaves = Array.Empty<uint>();
+    private static readonly Earth s_green = new()
+    {
+        Grass = true, Base = Hex(0x78C878), Tuft = Hex(0x58A860), Light = Hex(0x90D888), Speck = Hex(0xE8F8E0),
+        Top = Hex(0x58A860), TopTuft = Hex(0x408850),
+        Rock = [Hex(0x383028), Hex(0x584830), Hex(0x786040), Hex(0x987850), Hex(0xB89860), Hex(0xD8C080)],
+        Leaves = [Hex(0x103820), Hex(0x185828), Hex(0x287838), Hex(0x409848), Hex(0x68B858), Hex(0x98D870), Hex(0xC8F0A0)],
+    };
+    private static readonly Earth s_brown = new()
+    {
+        Base = Hex(0xD8B878), Tuft = Hex(0xB89458), Light = Hex(0xE8CC90), Speck = Hex(0xA07840),
+        Top = Hex(0xB88850), TopTuft = Hex(0x986838),
+        Rock = [Hex(0x382018), Hex(0x603020), Hex(0x884828), Hex(0xA86038), Hex(0xC88050), Hex(0xE8B078)],
+        Leaves = [Hex(0x102818), Hex(0x204820), Hex(0x386828), Hex(0x588830), Hex(0x80A840), Hex(0xB0C860), Hex(0xD8E090)],
+    };
+    private static readonly Earth s_grey = new()
+    {
+        Base = Hex(0xC8C0B0), Tuft = Hex(0xA09890), Light = Hex(0xDCD6C8), Speck = Hex(0x888078),
+        Top = Hex(0xA8A098), TopTuft = Hex(0x888078),
+        Rock = [Hex(0x282830), Hex(0x484850), Hex(0x686870), Hex(0x888890), Hex(0xB0B0B8), Hex(0xE0E0E0)],
+        Leaves = [Hex(0x282020), Hex(0x483830), Hex(0x685848), Hex(0x887860), Hex(0xA89878), Hex(0xC8B898), Hex(0xE0D8C0)],
+    };
+    private static readonly uint[] s_wood = [Hex(0x382010), Hex(0x583018), Hex(0x784828), Hex(0x986038), Hex(0xB88050), Hex(0xD8A870), Hex(0xF0D0A0)];
+    private static readonly uint[] s_water = [Hex(0x1848A0), Hex(0x2058B8), Hex(0x3070D0), Hex(0x4890E8), Hex(0x78B8F8), Hex(0xB8E0FF)];
 
-		public uint[] Stone = Array.Empty<uint>();
+    private static Earth EarthOf(int palette) => palette switch { 2 => s_green, 3 => s_brown, _ => s_grey };
 
-		public uint[] Wood = Array.Empty<uint>();
+    // ---- a place
 
-		public bool Grass;
-	}
+    private readonly Func<int, byte[]?> _tilesOf;      // a place's tiles (null: outside the world)
+    private readonly Func<int, int> _paletteOf;
+    private readonly byte[] _points;                   // the cartridge's sheet of tiles, points 0 to 3, 16 tiles across
+    private readonly int _stride;
 
-	public const int Wide = 256;
+    public LandArt(Func<int, byte[]?> tilesOf, Func<int, int> paletteOf, byte[] points, int stride) => (_tilesOf, _paletteOf, _points, _stride) = (tilesOf, paletteOf, points, stride);
 
-	public const int High = 176;
+    private readonly byte[] _tile = new byte[W * H], _point = new byte[W * H];
+    private readonly Kind[] _kind = new Kind[W * H];
+    private readonly bool[] _mass = new bool[W * H], _thing = new bool[W * H];
+    private readonly byte[] _south = new byte[W * H], _north = new byte[W * H], _west = new byte[W * H], _east = new byte[W * H];
 
-	private const int Edge = 32;
+    /// <summary>The place's picture, 256 x 176. <paramref name="own"/>: its tiles as they are now.</summary>
+    public uint[] Make(int room, byte[] own)
+    {
+        int col = room & 15, row = room >> 4, x0 = col * Wide - Edge, y0 = row * High - Edge;
+        Read(col, row, own);
+        FindMass();
+        var picture = new uint[Wide * High];
+        for (int y = Edge; y < Edge + High; y++)
+            for (int x = Edge; x < Edge + Wide; x++)
+                picture[(y - Edge) * Wide + x - Edge] = At(x, y, x0 + x, y0 + y);
+        Things(picture, x0, y0);
+        return picture;
+    }
 
-	private const int W = 320;
+    private void Read(int col, int row, byte[] own)
+    {
+        for (int ty = -Edge / 8; ty < (High + Edge) / 8; ty++)
+            for (int tx = -Edge / 8; tx < (Wide + Edge) / 8; tx++)
+            {
+                int c = col + (tx < 0 ? -1 : tx >= World.Columns ? 1 : 0), r = row + (ty < 0 ? -1 : ty >= World.Rows ? 1 : 0);
+                var from = c == col && r == row ? own : c is >= 0 and < 16 && r is >= 0 and < 8 ? _tilesOf(r << 4 | c) : null;
+                int inX = from == null ? Math.Clamp(tx, 0, World.Columns - 1) : tx & World.Columns - 1, inY = from == null ? Math.Clamp(ty, 0, World.Rows - 1) : (ty + World.Rows) % World.Rows;
+                byte tile = (from ?? own)[inY * World.Columns + inX];
+                var kind = s_kinds[tile];
+                for (int j = 0; j < 8; j++)
+                    for (int i = 0; i < 8; i++)
+                    {
+                        int at = (ty * 8 + j + Edge) * W + tx * 8 + i + Edge;
+                        byte p = _points[((tile >> 4) * 8 + j) * _stride + (tile & 15) * 8 + i];
+                        (_tile[at], _point[at]) = (tile, p);
+                        // (a tile of the water's edge, of a slope: its light points are the ground)
+                        _kind[at] = p == 2 && kind is Kind.Water ? Kind.Ground : kind;
+                    }
+            }
+    }
 
-	private const int H = 240;
+    // The cliffs: every point of their tiles that is not open ground, their light spots closed; then how far each is from the ground, four ways.
+    private void FindMass()
+    {
+        for (int i = 0; i < _mass.Length; i++) _mass[i] = _kind[i] == Kind.Wall && _point[i] != 2;
+        var closed = new bool[W * H];
+        const int kReach = 5;
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++)
+            {
+                int at = y * W + x;
+                if (_mass[at] || _kind[at] != Kind.Wall) { closed[at] = _mass[at]; continue; }
+                bool Seen(int dx, int dy)
+                {
+                    for (int n = 1; n <= kReach; n++)
+                    {
+                        int i = x + dx * n, j = y + dy * n;
+                        if ((uint)i >= W || (uint)j >= H) return true;
+                        if (_mass[j * W + i]) return true;
+                        if (_kind[j * W + i] != Kind.Wall) return false;
+                    }
+                    return false;
+                }
+                int ways = (Seen(1, 0) ? 1 : 0) + (Seen(-1, 0) ? 1 : 0) + (Seen(0, 1) ? 1 : 0) + (Seen(0, -1) ? 1 : 0);
+                closed[at] = ways >= 3;
+            }
+        closed.CopyTo(_mass, 0);
+        // (a cave's mouth is in the cliff: the cliff goes on around it)
+        for (int x = 0; x < W; x++)
+        {
+            int d = 60;
+            for (int y = H - 1; y >= 0; y--) { int at = y * W + x; d = Rock(at) ? Math.Min(d + 1, 60) : 0; _south[at] = (byte)d; }
+            d = 60;
+            for (int y = 0; y < H; y++) { int at = y * W + x; d = Rock(at) ? Math.Min(d + 1, 60) : 0; _north[at] = (byte)d; }
+        }
+        for (int y = 0; y < H; y++)
+        {
+            int d = 60;
+            for (int x = 0; x < W; x++) { int at = y * W + x; d = Rock(at) ? Math.Min(d + 1, 60) : 0; _west[at] = (byte)d; }
+            d = 60;
+            for (int x = W - 1; x >= 0; x--) { int at = y * W + x; d = Rock(at) ? Math.Min(d + 1, 60) : 0; _east[at] = (byte)d; }
+        }
+    }
 
-	private static readonly Kind[] s_kinds = MakeKinds();
+    private bool Rock(int at) => _mass[at] || _kind[at] is Kind.Hole;
 
-	public static readonly uint WaterColour = Paint.Hex(3705056u);
+    // ---- the ground and the cliffs
 
-	private static readonly Earth s_green = new Earth
-	{
-		Grass = true,
-		Base = Paint.Hex(7915640u),
-		Tuft = Paint.Hex(5810272u),
-		Light = Paint.Hex(9492616u),
-		Speck = Paint.Hex(15268064u),
-		Top = Paint.Hex(5810272u),
-		TopTuft = Paint.Hex(4229200u),
-		Rock = new uint[6]
-		{
-			Paint.Hex(3682344u),
-			Paint.Hex(5785648u),
-			Paint.Hex(7888960u),
-			Paint.Hex(9992272u),
-			Paint.Hex(12097632u),
-			Paint.Hex(14205056u)
-		},
-		Leaves = new uint[7]
-		{
-			Paint.Hex(1062944u),
-			Paint.Hex(1595432u),
-			Paint.Hex(2652216u),
-			Paint.Hex(4233288u),
-			Paint.Hex(6862936u),
-			Paint.Hex(10016880u),
-			Paint.Hex(13168800u)
-		}
-	};
+    // The earth at a point of the world: its place's, the two mixing in patches where two places meet.
+    private Earth EarthAt(int wx, int wy)
+    {
+        float bendX = (Noise(wx / 13f, wy / 13f, 1) - 0.5f) * 34, bendY = (Noise(wx / 13f, wy / 13f, 2) - 0.5f) * 34;
+        int c = Math.Clamp((int)MathF.Floor((wx + bendX) / Wide), 0, 15), r = Math.Clamp((int)MathF.Floor((wy + bendY) / High), 0, 7);
+        return EarthOf(_paletteOf(r << 4 | c));
+    }
 
-	private static readonly Earth s_brown = new Earth
-	{
-		Base = Paint.Hex(14203000u),
-		Tuft = Paint.Hex(12096600u),
-		Light = Paint.Hex(15256720u),
-		Speck = Paint.Hex(10516544u),
-		Top = Paint.Hex(12093520u),
-		TopTuft = Paint.Hex(9988152u),
-		Rock = new uint[6]
-		{
-			Paint.Hex(3678232u),
-			Paint.Hex(6303776u),
-			Paint.Hex(8931368u),
-			Paint.Hex(11034680u),
-			Paint.Hex(13140048u),
-			Paint.Hex(15249528u)
-		},
-		Leaves = new uint[7]
-		{
-			Paint.Hex(1058840u),
-			Paint.Hex(2115616u),
-			Paint.Hex(3696680u),
-			Paint.Hex(5802032u),
-			Paint.Hex(8431680u),
-			Paint.Hex(11585632u),
-			Paint.Hex(14213264u)
-		}
-	};
+    private uint At(int x, int y, int wx, int wy)
+    {
+        int at = y * W + x;
+        var earth = EarthAt(wx, wy);
+        switch (_kind[at])
+        {
+            case Kind.Water when _point[at] != 0:
+            case Kind.Water:
+                return WaterColour;
+            case Kind.Fall:
+            {
+                float t = Noise(wx / 1.6f, wy / 11f, 5);
+                return s_water[Math.Clamp((int)(1 + t * 5), 0, 5)];
+            }
+            case Kind.Hole:
+                return Mouth(at, wx, wy, earth);
+        }
+        if (_mass[at])
+            return Cliff(at, wx, wy, earth);
+        uint c = Ground(wx, wy, earth, _kind[at] == Kind.Sand);
+        // a cliff's foot, and the shade it throws to its right
+        for (int n = 1; n <= 4; n++)
+        {
+            if (at - n * W >= 0 && _mass[at - n * W]) { c = Dim(c, 0.62f + 0.09f * n); break; }
+            if (x - n >= 0 && _mass[at - n]) { c = Dim(c, 0.70f + 0.07f * n); break; }
+        }
+        return c;
+    }
 
-	private static readonly Earth s_grey = new Earth
-	{
-		Base = Paint.Hex(13156528u),
-		Tuft = Paint.Hex(10524816u),
-		Light = Paint.Hex(14472904u),
-		Speck = Paint.Hex(8945784u),
-		Top = Paint.Hex(11051160u),
-		TopTuft = Paint.Hex(8945784u),
-		Rock = new uint[6]
-		{
-			Paint.Hex(2631728u),
-			Paint.Hex(4737104u),
-			Paint.Hex(6842480u),
-			Paint.Hex(8947856u),
-			Paint.Hex(11579576u),
-			Paint.Hex(14737632u)
-		},
-		Leaves = new uint[7]
-		{
-			Paint.Hex(2629664u),
-			Paint.Hex(4732976u),
-			Paint.Hex(6838344u),
-			Paint.Hex(8943712u),
-			Paint.Hex(11049080u),
-			Paint.Hex(13154456u),
-			Paint.Hex(14735552u)
-		}
-	};
+    // A cave's mouth: an arch in the cliff, its stones around it, dark inside and a little light on its floor.
+    private uint Mouth(int at, int wx, int wy, Earth e)
+    {
+        int i = wx & 15, j = wy & 15;
+        float dx = (i - 7.5f) / 7.0f, dy = j < 8 ? (j - 8) / 7.2f : 0, d = dx * dx + dy * dy;
+        if (d > 1.0f) return d > 1.35f ? e.Rock[2] : (Chance(wx / 3, wy / 3, 71) & 1) == 0 ? e.Rock[4] : e.Rock[5];
+        if (d > 0.74f) return e.Rock[0];
+        return _south[at] <= 2 ? Rgb(44, 34, 34) : _south[at] <= 4 ? Rgb(26, 20, 24) : Rgb(10, 8, 14);
+    }
 
-	private static readonly uint[] s_wood = new uint[7]
-	{
-		Paint.Hex(3678224u),
-		Paint.Hex(5779480u),
-		Paint.Hex(7882792u),
-		Paint.Hex(9986104u),
-		Paint.Hex(12091472u),
-		Paint.Hex(14198896u),
-		Paint.Hex(15782048u)
-	};
+    private static uint Ground(int wx, int wy, Earth e, bool sand)
+    {
+        if (sand) e = s_brown;
+        // broad patches a little lighter or darker, in two steps as on a console
+        float broad = Noise(wx / 37f, wy / 29f, 11) * 0.65f + Noise(wx / 11f, wy / 9f, 12) * 0.35f;
+        uint c = broad > 0.63f ? e.Light : e.Base;
+        if (sand)
+        {
+            float wave = MathF.Sin(wy * 0.55f + Noise(wx / 19f, wy / 15f, 14) * 9);
+            return wave > 0.82f ? e.Tuft : wave < -0.7f ? e.Light : c;
+        }
+        // one small thing in some of the cells of 12 points: a tuft of grass, a flower, a stone
+        int cx = wx / 12, cy = wy / 10;
+        uint h = Chance(cx, cy, 21);
+        int px = wx - cx * 12 - 1 - (int)(h >> 8 & 3), py = wy - cy * 10 - 1 - (int)(h >> 12 & 3);
+        if (px is < 0 or > 6 || py is < 0 or > 4) return c;
+        int kind = (int)(h & 31);
+        string[] what = e.Grass ? kind < 13 ? s_tuft : kind == 13 ? s_flower : s_none : kind < 6 ? s_pebble : kind < 11 ? s_dent : s_none;
+        char p = py < what.Length && px < what[py].Length ? what[py][px] : '.';
+        return p switch { 'd' => e.Tuft, 'l' => e.Light, 's' => e.Speck, 'y' => Hex(0xF8D840), _ => c };
+    }
 
-	private static readonly uint[] s_water = new uint[6]
-	{
-		Paint.Hex(1591456u),
-		Paint.Hex(2119864u),
-		Paint.Hex(3174608u),
-		Paint.Hex(4755688u),
-		Paint.Hex(7911672u),
-		Paint.Hex(12116223u)
-	};
+    private static readonly string[] s_none = [];
+    private static readonly string[] s_tuft = ["d..d..d", ".d.d.d.", ".dd.dd."];
+    private static readonly string[] s_flower = [".s...", "sys..", ".s.d.", "..dd."];
+    private static readonly string[] s_pebble = [".ll..", "ldds.", ".ss.."];
+    private static readonly string[] s_dent = ["ddd....", "...dd.."];
 
-	private readonly Func<int, byte[]?> _tilesOf;
+    private uint Cliff(int at, int wx, int wy, Earth e)
+    {
+        int s = _south[at], n = _north[at], west = _west[at], east = _east[at];
+        int tall = s + n - 1, face = Math.Min(22, Math.Max(12, tall));      // how high the cliff's face stands
+        var k = e.Rock;
+        float rough = Noise(wx / 3.1f, wy / 9f, 31), wave = Noise(wx / 6f, wy / 23f, 32) * 5;
+        int side = Math.Min(west, east);
+        if (s <= face)
+        {
+            // the face, seen from the front: its foot dark, layers of stone that wave, columns where the water ran, the lip in the light
+            if (s == 1 || side == 1) return k[0];
+            if (s <= 3) return k[1];
+            float up = s / (float)face;
+            if (s >= face - 1 && n > 3) return k[5];
+            if (s >= face - 3 && n > 2) return k[4];
+            float column = MathF.Abs(((wx + wave * 1.4f) / 8f) % 1f - 0.5f) * 2;     // 0 in a crack, 1 between two
+            float layer = MathF.Sin((s + wave) * 0.95f);
+            float tone = 1.2f + up * 1.6f + (column - 0.45f) * 1.7f + layer * 0.45f + (rough - 0.5f) * 1.3f;
+            if (column < 0.16f) tone = Math.Min(tone, 1);
+            if (n == 1) return k[0];
+            return k[Math.Clamp((int)MathF.Round(tone), 1, 4)];
+        }
+        // the other edges, seen from above: an outline, the light on the lip, then the grass that hangs over it
+        int near = Math.Min(n, side);
+        if (near == 1) return k[0];
+        if (near <= 3) return west <= 3 || n <= 3 ? k[4] : k[2];
+        if (near == 4) return west <= 4 || n <= 4 ? k[3] : k[1];
+        if (near == 5) return e.TopTuft;
+        return Top(wx, wy, e, s - face, near);
+    }
 
-	private readonly Func<int, int> _paletteOf;
+    // On the cliffs: grass and the tops of trees where the land is green, bare stone where it is not.
+    private static uint Top(int wx, int wy, Earth e, int fromLip, int near)
+    {
+        if (fromLip <= 1) return e.TopTuft;
+        // round tops, a cell of 16 x 14 points each, every second row half a cell further
+        uint best = 0; int bestY = int.MinValue;
+        int cy0 = (int)MathF.Floor(wy / 11f);
+        for (int cy = cy0 - 1; cy <= cy0 + 1; cy++)
+        {
+            int shift = (cy & 1) * 8, cx = (int)MathF.Floor((wx + shift) / 16f);
+            uint h = Chance(cx, cy, 41);
+            if ((h & 7) < (e.Grass ? 1 : 4)) continue;
+            float mx = cx * 16 - shift + 8 + (h >> 4 & 3) - 1.5f, my = cy * 11 + 6 + (h >> 6 & 3) - 1.5f, size = e.Grass ? 8.4f : 5.2f + (h >> 8 & 3);
+            float dx = (wx - mx) / size, dy = (wy - my) / (size * 0.88f), d = dx * dx + dy * dy;
+            // (one that would hang over the edge is not there)
+            if (d > 1 || my < bestY || near < 6 || fromLip < 3) continue;
+            bestY = (int)my;
+            var tones = e.Grass ? e.Leaves : e.Rock;
+            float light = -dx * 0.55f - dy * 0.75f + (1 - d) * 0.55f + (Noise(wx / 2.2f, wy / 1.9f, 42) - 0.5f) * 1.1f;
+            best = d > 0.86f ? tones[0] : tones[Math.Clamp((int)MathF.Round((e.Grass ? 2.3f : 2.0f) + light * 1.9f), 1, e.Grass ? 4 : 4)];
+        }
+        if (best != 0) return best;
+        return Noise(wx / 3f, wy / 3f, 43) > 0.62f ? e.TopTuft : e.Top;
+    }
 
-	private readonly byte[] _points;
+    // ---- what stands on the ground
 
-	private readonly int _stride;
+    // A bush, a stone, a statue, a grave: the original's own shape given a relief and tones, and its shade on the ground.
+    private void Things(uint[] picture, int x0, int y0)
+    {
+        const int S = 20, B = 2;                       // a square and what is around it
+        var inside = new bool[S * S];
+        for (int sy = 0; sy < High / 16; sy++)
+            for (int sx = 0; sx < Wide / 16; sx++)
+            {
+                int ox = Edge + sx * 16, oy = Edge + sy * 16, first = oy * W + ox;
+                // (the original's squares are 16 x 16; the places' first row of them begins at its first line)
+                var kind = Kind.Ground;
+                for (int q = 0; q < 4; q++)
+                {
+                    var one = _kind[first + (q & 1) * 8 + (q >> 1) * 8 * W];
+                    if (one is Kind.Object or Kind.Tree or Kind.Wood or Kind.Steps) kind = one;
+                }
+                if (kind == Kind.Ground) continue;
+                var earth = EarthAt(x0 + ox + 8, y0 + oy + 8);
+                if (kind is Kind.Wood or Kind.Steps) { Flat(picture, sx, sy, first, kind, x0, y0); continue; }
+                Array.Clear(inside);
+                for (int j = 0; j < 16; j++)
+                    for (int i = 0; i < 16; i++)
+                        inside[(j + B) * S + i + B] = Shape(ox + i, oy + j);
+                Close(inside, S);
+                var light = Relief(inside, S, S, kind == Kind.Tree ? 7 : 4);
+                var tones = kind == Kind.Tree ? earth.Leaves : earth.Grass ? Ramp(Hex(0x789868)) : Ramp(earth.Rock[3]);
+                var other = Ramp(Hex(0x5878C0));
+                for (int j = 0; j < 16; j++)
+                    for (int i = 0; i < 16; i++)
+                    {
+                        int at = first + j * W + i, to = (sy * 16 + j) * Wide + sx * 16 + i, a = (j + B) * S + i + B;
+                        if (!inside[a])
+                        {
+                            // its shade, on the right and under it
+                            if (inside[a - 1] || inside[a - S] || inside[a - S - 1] || inside[a - 2 * S - 1]) picture[to] = Dim(picture[to], 0.66f);
+                            continue;
+                        }
+                        int p = _point[at], wx = x0 + ox + i, wy = y0 + oy + j;
+                        bool rim = !inside[a - 1] || !inside[a + 1] || !inside[a - S] || !inside[a + S];
+                        if (kind == Kind.Tree)
+                        {
+                            float leaf = (Noise(wx / 1.7f, wy / 1.5f, 51) - 0.5f) * 2.6f;
+                            picture[to] = rim ? tones[0] : tones[Math.Clamp((int)MathF.Round(2.6f + light[a] * 2.4f + leaf), 1, 6)];
+                            continue;
+                        }
+                        var ramp = p == 3 ? other : tones;
+                        float tone = 3 + light[a] * 1.7f + (p == 2 ? 2 : p == 0 ? -2.2f : 0);
+                        picture[to] = rim && p != 2 ? tones[0] : ramp[Math.Clamp((int)MathF.Round(tone), 0, 6)];
+                    }
+            }
+    }
 
-	private readonly byte[] _tile = new byte[76800];
+    private bool Shape(int x, int y) => _kind[y * W + x] is Kind.Object or Kind.Tree && _point[y * W + x] != 2;
 
-	private readonly byte[] _point = new byte[76800];
+    // The light spots inside a shape are of it.
+    private static void Close(bool[] inside, int size)
+    {
+        var open = new bool[inside.Length];
+        var line = new Stack<int>();
+        line.Push(0); open[0] = true;
+        while (line.Count > 0)
+        {
+            int at = line.Pop(), x = at % size, y = at / size;
+            void Go(int i, int j) { if ((uint)i < (uint)size && (uint)j < (uint)size && !open[j * size + i] && !inside[j * size + i]) { open[j * size + i] = true; line.Push(j * size + i); } }
+            Go(x - 1, y); Go(x + 1, y); Go(x, y - 1); Go(x, y + 1);
+        }
+        for (int i = 0; i < inside.Length; i++) inside[i] = !open[i];
+    }
 
-	private readonly Kind[] _kind = new Kind[76800];
-
-	private readonly bool[] _mass = new bool[76800];
-
-	private readonly bool[] _thing = new bool[76800];
-
-	private readonly byte[] _south = new byte[76800];
-
-	private readonly byte[] _north = new byte[76800];
-
-	private readonly byte[] _west = new byte[76800];
-
-	private readonly byte[] _east = new byte[76800];
-
-	private static readonly string[] s_none = Array.Empty<string>();
-
-	private static readonly string[] s_tuft = new string[3] { "d..d..d", ".d.d.d.", ".dd.dd." };
-
-	private static readonly string[] s_flower = new string[4] { ".s...", "sys..", ".s.d.", "..dd." };
-
-	private static readonly string[] s_pebble = new string[3] { ".ll..", "ldds.", ".ss.." };
-
-	private static readonly string[] s_dent = new string[2] { "ddd....", "...dd.." };
-
-	private static Kind[] MakeKinds()
-	{
-		Kind[] i = new Kind[256];
-		Are(0, 255, Kind.Object);
-		i[38] = Kind.Ground;
-		Are(120, 131, Kind.Water);
-		Are(132, 135, Kind.Sand);
-		Are(141, 152, Kind.Water);
-		Are(136, 140, Kind.Fall);
-		Are(116, 119, Kind.Wood);
-		Are(112, 115, Kind.Steps);
-		Are(196, 199, Kind.Tree);
-		Are(204, 223, Kind.Wall);
-		i[36] = (i[243] = Kind.Hole);
-		return i;
-		void Are(int from, int to, Kind kind)
-		{
-			for (int j = from; j <= to; j++)
-			{
-				i[j] = kind;
-			}
-		}
-	}
-
-	public static bool WholeWater(int tile)
-	{
-		bool flag;
-		switch (tile)
-		{
-		case 136:
-		case 138:
-		case 140:
-		case 143:
-		case 144:
-		case 147:
-		case 149:
-		case 150:
-			flag = true;
-			break;
-		default:
-			flag = false;
-			break;
-		}
-		if (flag)
-		{
-			return s_kinds[tile] == Kind.Water;
-		}
-		return false;
-	}
-
-	public static uint MapColour(int tile, int palette)
-	{
-		Earth earth = EarthOf(palette);
-		switch (s_kinds[tile])
-		{
-		case Kind.Water:
-		case Kind.Fall:
-			return Paint.Hex(3172552u);
-		case Kind.Wall:
-			return earth.Grass ? earth.Leaves[2] : earth.Rock[2];
-		case Kind.Tree:
-			return earth.Leaves[3];
-		case Kind.Sand:
-			return Paint.Hex(14731400u);
-		case Kind.Wood:
-			return s_wood[3];
-		default:
-			return earth.Base;
-		}
-	}
-
-	private static Earth EarthOf(int palette)
-	{
-		return palette switch
-		{
-			2 => s_green, 
-			3 => s_brown, 
-			_ => s_grey, 
-		};
-	}
-
-	public LandArt(Func<int, byte[]?> tilesOf, Func<int, int> paletteOf, byte[] points, int stride)
-	{
-		_tilesOf = tilesOf;
-		_paletteOf = paletteOf;
-		_points = points;
-		_stride = stride;
-	}
-
-	public uint[] Make(int room, byte[] own)
-	{
-		int num = room & 0xF;
-		int num2 = room >> 4;
-		int num3 = num * 256 - 32;
-		int num4 = num2 * 176 - 32;
-		Read(num, num2, own);
-		FindMass();
-		uint[] array = new uint[45056];
-		for (int i = 32; i < 208; i++)
-		{
-			for (int j = 32; j < 288; j++)
-			{
-				array[(i - 32) * 256 + j - 32] = At(j, i, num3 + j, num4 + i);
-			}
-		}
-		Things(array, num3, num4);
-		return array;
-	}
-
-	private void Read(int col, int row, byte[] own)
-	{
-		for (int i = -4; i < 26; i++)
-		{
-			for (int j = -4; j < 36; j++)
-			{
-				int num = col + ((j < 0) ? (-1) : ((j >= 32) ? 1 : 0));
-				int num2 = row + ((i < 0) ? (-1) : ((i >= 22) ? 1 : 0));
-				object obj = ((num == col && num2 == row) ? ((object)own) : ((object)((num >= 0 && num < 16 && num2 >= 0 && num2 < 8) ? _tilesOf((num2 << 4) | num) : null)));
-				int num3 = ((obj == null) ? Math.Clamp(j, 0, 31) : (j & 0x1F));
-				int num4 = ((obj == null) ? Math.Clamp(i, 0, 21) : ((i + 22) % 22));
-				if (obj == null)
-				{
-					obj = own;
-				}
-				byte b = ((byte[])obj)[num4 * 32 + num3];
-				Kind kind = s_kinds[b];
-				for (int k = 0; k < 8; k++)
-				{
-					for (int l = 0; l < 8; l++)
-					{
-						int num5 = (i * 8 + k + 32) * 320 + j * 8 + l + 32;
-						byte b2 = _points[((b >> 4) * 8 + k) * _stride + (b & 0xF) * 8 + l];
-						ref byte reference = ref _tile[num5];
-						ref byte reference2 = ref _point[num5];
-						byte b3 = b;
-						byte b4 = b2;
-						reference = b3;
-						reference2 = b4;
-						_kind[num5] = ((b2 != 2 || kind != Kind.Water) ? kind : Kind.Ground);
-					}
-				}
-			}
-		}
-	}
-
-	private void FindMass()
-	{
-		for (int i = 0; i < _mass.Length; i++)
-		{
-			_mass[i] = _kind[i] == Kind.Wall && _point[i] != 2;
-		}
-		bool[] array = new bool[76800];
-		int y;
-		for (y = 0; y < 240; y++)
-		{
-			int x;
-			for (x = 0; x < 320; x++)
-			{
-				int num = y * 320 + x;
-				if (_mass[num] || _kind[num] != Kind.Wall)
-				{
-					array[num] = _mass[num];
-					continue;
-				}
-				int num2 = (Seen(1, 0) ? 1 : 0) + (Seen(-1, 0) ? 1 : 0) + (Seen(0, 1) ? 1 : 0) + (Seen(0, -1) ? 1 : 0);
-				array[num] = num2 >= 3;
-			}
-			bool Seen(int dx, int dy)
-			{
-				for (int n = 1; n <= 5; n++)
-				{
-					int num11 = x + dx * n;
-					int num12 = y + dy * n;
-					if ((uint)num11 >= 320u || (uint)num12 >= 240u)
-					{
-						return true;
-					}
-					if (_mass[num12 * 320 + num11])
-					{
-						return true;
-					}
-					if (_kind[num12 * 320 + num11] != Kind.Wall)
-					{
-						return false;
-					}
-				}
-				return false;
-			}
-		}
-		array.CopyTo(_mass, 0);
-		for (int j = 0; j < 320; j++)
-		{
-			int num3 = 60;
-			for (int num4 = 239; num4 >= 0; num4--)
-			{
-				int num5 = num4 * 320 + j;
-				num3 = (Rock(num5) ? Math.Min(num3 + 1, 60) : 0);
-				_south[num5] = (byte)num3;
-			}
-			num3 = 60;
-			for (int k = 0; k < 240; k++)
-			{
-				int num6 = k * 320 + j;
-				num3 = (Rock(num6) ? Math.Min(num3 + 1, 60) : 0);
-				_north[num6] = (byte)num3;
-			}
-		}
-		for (int l = 0; l < 240; l++)
-		{
-			int num7 = 60;
-			for (int m = 0; m < 320; m++)
-			{
-				int num8 = l * 320 + m;
-				num7 = (Rock(num8) ? Math.Min(num7 + 1, 60) : 0);
-				_west[num8] = (byte)num7;
-			}
-			num7 = 60;
-			for (int num9 = 319; num9 >= 0; num9--)
-			{
-				int num10 = l * 320 + num9;
-				num7 = (Rock(num10) ? Math.Min(num7 + 1, 60) : 0);
-				_east[num10] = (byte)num7;
-			}
-		}
-	}
-
-	private bool Rock(int at)
-	{
-		if (!_mass[at])
-		{
-			return _kind[at] == Kind.Hole;
-		}
-		return true;
-	}
-
-	private Earth EarthAt(int wx, int wy)
-	{
-		float num = (Paint.Noise((float)wx / 13f, (float)wy / 13f, 1) - 0.5f) * 34f;
-		float num2 = (Paint.Noise((float)wx / 13f, (float)wy / 13f, 2) - 0.5f) * 34f;
-		int num3 = Math.Clamp((int)MathF.Floor(((float)wx + num) / 256f), 0, 15);
-		int num4 = Math.Clamp((int)MathF.Floor(((float)wy + num2) / 176f), 0, 7);
-		return EarthOf(_paletteOf((num4 << 4) | num3));
-	}
-
-	private uint At(int x, int y, int wx, int wy)
-	{
-		int num = y * 320 + x;
-		Earth e = EarthAt(wx, wy);
-		switch (_kind[num])
-		{
-		case Kind.Water:
-			_ = _point[num];
-			return WaterColour;
-		case Kind.Fall:
-		{
-			float num3 = Paint.Noise((float)wx / 1.6f, (float)wy / 11f, 5);
-			return s_water[Math.Clamp((int)(1f + num3 * 5f), 0, 5)];
-		}
-		case Kind.Hole:
-			return Mouth(num, wx, wy, e);
-		default:
-		{
-			if (_mass[num])
-			{
-				return Cliff(num, wx, wy, e);
-			}
-			uint num2 = Ground(wx, wy, e, _kind[num] == Kind.Sand);
-			for (int i = 1; i <= 4; i++)
-			{
-				if (num - i * 320 >= 0 && _mass[num - i * 320])
-				{
-					num2 = Paint.Dim(num2, 0.62f + 0.09f * (float)i);
-					break;
-				}
-				if (x - i >= 0 && _mass[num - i])
-				{
-					num2 = Paint.Dim(num2, 0.7f + 0.07f * (float)i);
-					break;
-				}
-			}
-			return num2;
-		}
-		}
-	}
-
-	private uint Mouth(int at, int wx, int wy, Earth e)
-	{
-		int num = wx & 0xF;
-		int num2 = wy & 0xF;
-		float num3 = ((float)num - 7.5f) / 7f;
-		float num4 = ((num2 < 8) ? ((float)(num2 - 8) / 7.2f) : 0f);
-		float num5 = num3 * num3 + num4 * num4;
-		if (num5 > 1f)
-		{
-			if (!(num5 > 1.35f))
-			{
-				if ((Paint.Chance(wx / 3, wy / 3, 71) & (true ? 1u : 0u)) != 0)
-				{
-					return e.Rock[5];
-				}
-				return e.Rock[4];
-			}
-			return e.Rock[2];
-		}
-		if (num5 > 0.74f)
-		{
-			return e.Rock[0];
-		}
-		if (_south[at] > 2)
-		{
-			if (_south[at] > 4)
-			{
-				return Paint.Rgb(10, 8, 14);
-			}
-			return Paint.Rgb(26, 20, 24);
-		}
-		return Paint.Rgb(44, 34, 34);
-	}
-
-	private static uint Ground(int wx, int wy, Earth e, bool sand)
-	{
-		if (sand)
-		{
-			e = s_brown;
-		}
-		uint num = ((Paint.Noise((float)wx / 37f, (float)wy / 29f, 11) * 0.65f + Paint.Noise((float)wx / 11f, (float)wy / 9f, 12) * 0.35f > 0.63f) ? e.Light : e.Base);
-		if (sand)
-		{
-			float num2 = MathF.Sin((float)wy * 0.55f + Paint.Noise((float)wx / 19f, (float)wy / 15f, 14) * 9f);
-			if (!(num2 > 0.82f))
-			{
-				if (!(num2 < -0.7f))
-				{
-					return num;
-				}
-				return e.Light;
-			}
-			return e.Tuft;
-		}
-		int num3 = wx / 12;
-		int num4 = wy / 10;
-		uint num5 = Paint.Chance(num3, num4, 21);
-		int num6 = wx - num3 * 12 - 1 - (int)((num5 >> 8) & 3);
-		int num7 = wy - num4 * 10 - 1 - (int)((num5 >> 12) & 3);
-		bool flag = ((num6 < 0 || num6 > 6) ? true : false);
-		bool flag2 = flag;
-		if (!flag2)
-		{
-			bool flag3 = ((num7 < 0 || num7 > 4) ? true : false);
-			flag2 = flag3;
-		}
-		if (flag2)
-		{
-			return num;
-		}
-		int num8 = (int)(num5 & 0x1F);
-		string[] array = ((!e.Grass) ? ((num8 < 6) ? s_pebble : ((num8 < 11) ? s_dent : s_none)) : ((num8 < 13) ? s_tuft : ((num8 == 13) ? s_flower : s_none)));
-		return ((num7 < array.Length && num6 < array[num7].Length) ? array[num7][num6] : '.') switch
-		{
-			'd' => e.Tuft, 
-			'l' => e.Light, 
-			's' => e.Speck, 
-			'y' => Paint.Hex(16308288u), 
-			_ => num, 
-		};
-	}
-
-	private uint Cliff(int at, int wx, int wy, Earth e)
-	{
-		int num = _south[at];
-		int num2 = _north[at];
-		int num3 = _west[at];
-		int val = _east[at];
-		int val2 = num + num2 - 1;
-		int num4 = Math.Min(22, Math.Max(12, val2));
-		uint[] rock = e.Rock;
-		float num5 = Paint.Noise((float)wx / 3.1f, (float)wy / 9f, 31);
-		float num6 = Paint.Noise((float)wx / 6f, (float)wy / 23f, 32) * 5f;
-		int num7 = Math.Min(num3, val);
-		if (num <= num4)
-		{
-			if (num == 1 || num7 == 1)
-			{
-				return rock[0];
-			}
-			if (num <= 3)
-			{
-				return rock[1];
-			}
-			float num8 = (float)num / (float)num4;
-			if (num >= num4 - 1 && num2 > 3)
-			{
-				return rock[5];
-			}
-			if (num >= num4 - 3 && num2 > 2)
-			{
-				return rock[4];
-			}
-			float num9 = MathF.Abs(((float)wx + num6 * 1.4f) / 8f % 1f - 0.5f) * 2f;
-			float num10 = MathF.Sin(((float)num + num6) * 0.95f);
-			float num11 = 1.2f + num8 * 1.6f + (num9 - 0.45f) * 1.7f + num10 * 0.45f + (num5 - 0.5f) * 1.3f;
-			if (num9 < 0.16f)
-			{
-				num11 = Math.Min(num11, 1f);
-			}
-			if (num2 == 1)
-			{
-				return rock[0];
-			}
-			return rock[Math.Clamp((int)MathF.Round(num11), 1, 4)];
-		}
-		int num12 = Math.Min(num2, num7);
-		if (num12 == 1)
-		{
-			return rock[0];
-		}
-		if (num12 <= 3)
-		{
-			if (num3 > 3 && num2 > 3)
-			{
-				return rock[2];
-			}
-			return rock[4];
-		}
-		switch (num12)
-		{
-		case 4:
-			if (num3 > 4 && num2 > 4)
-			{
-				return rock[1];
-			}
-			return rock[3];
-		case 5:
-			return e.TopTuft;
-		default:
-			return Top(wx, wy, e, num - num4, num12);
-		}
-	}
-
-	private static uint Top(int wx, int wy, Earth e, int fromLip, int near)
-	{
-		if (fromLip <= 1)
-		{
-			return e.TopTuft;
-		}
-		uint num = 0u;
-		int num2 = int.MinValue;
-		int num3 = (int)MathF.Floor((float)wy / 11f);
-		for (int i = num3 - 1; i <= num3 + 1; i++)
-		{
-			int num4 = (i & 1) * 8;
-			int num5 = (int)MathF.Floor((float)(wx + num4) / 16f);
-			uint num6 = Paint.Chance(num5, i, 41);
-			if ((num6 & 7) >= (e.Grass ? 1 : 4))
-			{
-				float num7 = (float)(num5 * 16 - num4 + 8 + ((num6 >> 4) & 3)) - 1.5f;
-				float num8 = (float)(i * 11 + 6 + ((num6 >> 6) & 3)) - 1.5f;
-				float num9 = (e.Grass ? 8.4f : (5.2f + (float)((num6 >> 8) & 3u)));
-				float num10 = ((float)wx - num7) / num9;
-				float num11 = ((float)wy - num8) / (num9 * 0.88f);
-				float num12 = num10 * num10 + num11 * num11;
-				if (!(num12 > 1f) && !(num8 < (float)num2) && near >= 6 && fromLip >= 3)
-				{
-					num2 = (int)num8;
-					uint[] array = (e.Grass ? e.Leaves : e.Rock);
-					float num13 = (0f - num10) * 0.55f - num11 * 0.75f + (1f - num12) * 0.55f + (Paint.Noise((float)wx / 2.2f, (float)wy / 1.9f, 42) - 0.5f) * 1.1f;
-					num = ((num12 > 0.86f) ? array[0] : array[Math.Clamp((int)MathF.Round((e.Grass ? 2.3f : 2f) + num13 * 1.9f), 1, e.Grass ? 4 : 4)]);
-				}
-			}
-		}
-		if (num != 0)
-		{
-			return num;
-		}
-		if (!(Paint.Noise((float)wx / 3f, (float)wy / 3f, 43) > 0.62f))
-		{
-			return e.Top;
-		}
-		return e.TopTuft;
-	}
-
-	private void Things(uint[] picture, int x0, int y0)
-	{
-		bool[] array = new bool[400];
-		for (int i = 0; i < 11; i++)
-		{
-			for (int j = 0; j < 16; j++)
-			{
-				int num = 32 + j * 16;
-				int num2 = 32 + i * 16;
-				int num3 = num2 * 320 + num;
-				Kind kind = Kind.Ground;
-				for (int k = 0; k < 4; k++)
-				{
-					Kind kind2 = _kind[num3 + (k & 1) * 8 + (k >> 1) * 8 * 320];
-					if ((kind2 - 3 <= Kind.Sand || kind2 - 7 <= Kind.Sand) ? true : false)
-					{
-						kind = kind2;
-					}
-				}
-				if (kind == Kind.Ground)
-				{
-					continue;
-				}
-				Earth earth = EarthAt(x0 + num + 8, y0 + num2 + 8);
-				if (kind - 7 <= Kind.Sand)
-				{
-					Flat(picture, j, i, num3, kind, x0, y0);
-					continue;
-				}
-				Array.Clear(array);
-				for (int l = 0; l < 16; l++)
-				{
-					for (int m = 0; m < 16; m++)
-					{
-						array[(l + 2) * 20 + m + 2] = Shape(num + m, num2 + l);
-					}
-				}
-				Close(array, 20);
-				float[] array2 = Paint.Relief(array, 20, 20, (kind == Kind.Tree) ? 7 : 4);
-				uint[] array3 = ((kind == Kind.Tree) ? earth.Leaves : (earth.Grass ? Paint.Ramp(Paint.Hex(7903336u)) : Paint.Ramp(earth.Rock[3])));
-				uint[] array4 = Paint.Ramp(Paint.Hex(5798080u));
-				for (int n = 0; n < 16; n++)
-				{
-					for (int num4 = 0; num4 < 16; num4++)
-					{
-						int num5 = num3 + n * 320 + num4;
-						int num6 = (i * 16 + n) * 256 + j * 16 + num4;
-						int num7 = (n + 2) * 20 + num4 + 2;
-						if (!array[num7])
-						{
-							if (array[num7 - 1] || array[num7 - 20] || array[num7 - 20 - 1] || array[num7 - 40 - 1])
-							{
-								picture[num6] = Paint.Dim(picture[num6], 0.66f);
-							}
-							continue;
-						}
-						int num8 = _point[num5];
-						int num9 = x0 + num + num4;
-						int num10 = y0 + num2 + n;
-						bool flag = !array[num7 - 1] || !array[num7 + 1] || !array[num7 - 20] || !array[num7 + 20];
-						if (kind == Kind.Tree)
-						{
-							float num11 = (Paint.Noise((float)num9 / 1.7f, (float)num10 / 1.5f, 51) - 0.5f) * 2.6f;
-							picture[num6] = (flag ? array3[0] : array3[Math.Clamp((int)MathF.Round(2.6f + array2[num7] * 2.4f + num11), 1, 6)]);
-							continue;
-						}
-						uint[] array5 = ((num8 == 3) ? array4 : array3);
-						float x = 3f + array2[num7] * 1.7f + num8 switch
-						{
-							0 => -2.2f, 
-							2 => 2f, 
-							_ => 0f, 
-						};
-						picture[num6] = ((flag && num8 != 2) ? array3[0] : array5[Math.Clamp((int)MathF.Round(x), 0, 6)]);
-					}
-				}
-			}
-		}
-	}
-
-	private bool Shape(int x, int y)
-	{
-		Kind kind = _kind[y * 320 + x];
-		if (kind - 3 <= Kind.Sand)
-		{
-			return _point[y * 320 + x] != 2;
-		}
-		return false;
-	}
-
-	private static void Close(bool[] inside, int size)
-	{
-		bool[] inside2 = inside;
-		bool[] open = new bool[inside2.Length];
-		Stack<int> line = new Stack<int>();
-		line.Push(0);
-		open[0] = true;
-		while (line.Count > 0)
-		{
-			int num = line.Pop();
-			int num2 = num % size;
-			int num3 = num / size;
-			Go(num2 - 1, num3);
-			Go(num2 + 1, num3);
-			Go(num2, num3 - 1);
-			Go(num2, num3 + 1);
-		}
-		for (int k = 0; k < inside2.Length; k++)
-		{
-			inside2[k] = !open[k];
-		}
-		void Go(int i, int j)
-		{
-			if ((uint)i < (uint)size && (uint)j < (uint)size && !open[j * size + i] && !inside2[j * size + i])
-			{
-				open[j * size + i] = true;
-				line.Push(j * size + i);
-			}
-		}
-	}
-
-	private void Flat(uint[] picture, int sx, int sy, int first, Kind kind, int x0, int y0)
-	{
-		for (int i = 0; i < 16; i++)
-		{
-			for (int j = 0; j < 16; j++)
-			{
-				int num = first + i * 320 + j;
-				int num2 = (sy * 16 + i) * 256 + sx * 16 + j;
-				int num3 = _tile[num];
-				int num4 = x0 + 32 + sx * 16 + j;
-				int num5 = y0 + 32 + sy * 16 + i;
-				if (_kind[num] != kind)
-				{
-					continue;
-				}
-				float num6 = Paint.Noise((float)num4 / 7f, (float)num5 / 1.3f, 61) * 1.6f;
-				bool flag;
-				if (kind == Kind.Steps)
-				{
-					int num7 = i / 4;
-					flag = ((j == 0 || j == 15) ? true : false);
-					bool flag2 = flag || i == 0;
-					picture[num2] = (flag2 ? Paint.Hex(2629656u) : Paint.Dim((i % 4 == 0) ? Paint.Hex(14733488u) : ((i % 4 == 3) ? Paint.Hex(5785656u) : Paint.Hex(11049080u)), 1f - (float)num7 * 0.22f));
-					continue;
-				}
-				if (num3 >= 118)
-				{
-					bool flag3 = j % 8 == 7 || i == 15;
-					picture[num2] = (flag3 ? s_wood[0] : s_wood[Math.Clamp((int)(2f + ((j % 8 == 0) ? 1.6f : 0f) + Paint.Noise((float)num4 / 1.2f, (float)num5 / 8f, 62) * 1.8f), 1, 5)]);
-					continue;
-				}
-				flag = ((j < 2 || j > 13) ? true : false);
-				bool num8 = flag;
-				int num9 = num2;
-				uint num10;
-				if (num8)
-				{
-					flag = ((j == 0 || j == 14) ? true : false);
-					num10 = s_wood[(!flag) ? 1 : 5];
-				}
-				else
-				{
-					num10 = ((i % 4 == 3) ? s_wood[0] : s_wood[Math.Clamp((int)(2f + ((i % 4 == 0) ? 1.5f : 0f) + num6), 1, 5)]);
-				}
-				picture[num9] = num10;
-			}
-		}
-	}
+    private void Flat(uint[] picture, int sx, int sy, int first, Kind kind, int x0, int y0)
+    {
+        for (int j = 0; j < 16; j++)
+            for (int i = 0; i < 16; i++)
+            {
+                int at = first + j * W + i, to = (sy * 16 + j) * Wide + sx * 16 + i, tile = _tile[at], wx = x0 + Edge + sx * 16 + i, wy = y0 + Edge + sy * 16 + j;
+                if (_kind[at] != kind) continue;
+                float grain = Noise(wx / 7f, wy / 1.3f, 61) * 1.6f;
+                if (kind == Kind.Steps)
+                {
+                    // going down into the dark
+                    int step = j / 4, dark = step;
+                    bool edge = i is 0 or 15 || j == 0;
+                    picture[to] = edge ? Hex(0x282018) : Dim(j % 4 == 0 ? Hex(0xE0D0B0) : j % 4 == 3 ? Hex(0x584838) : Hex(0xA89878), 1f - dark * 0.22f);
+                }
+                else if (tile >= 0x76)
+                {
+                    bool gap = i % 8 == 7 || j == 15;
+                    picture[to] = gap ? s_wood[0] : s_wood[Math.Clamp((int)(2 + (i % 8 == 0 ? 1.6f : 0) + Noise(wx / 1.2f, wy / 8f, 62) * 1.8f), 1, 5)];
+                }
+                else
+                {
+                    bool rail = i is < 2 or > 13;
+                    picture[to] = rail ? s_wood[i is 0 or 14 ? 5 : 1] : j % 4 == 3 ? s_wood[0] : s_wood[Math.Clamp((int)(2 + (j % 4 == 0 ? 1.5f : 0) + grain), 1, 5)];
+                }
+            }
+    }
 }

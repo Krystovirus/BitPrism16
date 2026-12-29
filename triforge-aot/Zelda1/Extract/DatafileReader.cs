@@ -1,320 +1,393 @@
+/*
+   Copyright 2016 Aldo J. Nunez
+
+   Licensed under the Apache License, Version 2.0.
+   See the LICENSE text file for details.
+*/
+
+using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 
-namespace Triforge.Zelda1.Extract;
-
-internal static class DatafileReader
+namespace Triforge.Zelda1.Extract
 {
-	private delegate object ReadMTableItem(string[] fields, int index);
+    static class DatafileReader
+    {
+        delegate object ReadMTableItem( string[] fields, int index );
+        delegate void WriteMTableItem( BinaryWriter writer, object item );
+        delegate int GetMTableItemSize( object item );
 
-	private delegate void WriteMTableItem(BinaryWriter writer, object item);
+        static class MTableReader
+        {
+            public class Node
+            {
+                public string Name;
+                public object Children;
+            }
 
-	private delegate int GetMTableItemSize(object item);
+            private static Node ReadMTable( Stream stream, ReadMTableItem readItem )
+            {
+                var root = new Node();
 
-	private static class MTableReader
-	{
-		public class Node
-		{
-			public string Name;
+                using ( var parser = new TextFieldParser( stream ) )
+                {
+                    parser.SetDelimiters( "," );
+                    parser.ReadLine();
 
-			public object Children;
-		}
+                    while ( !parser.EndOfData )
+                    {
+                        var fields = parser.ReadFields();
+                        var curLevel = root;
 
-		private static Node ReadMTable(Stream stream, ReadMTableItem readItem)
-		{
-			Node node = new Node();
-			using TextFieldParser textFieldParser = new TextFieldParser(stream);
-			textFieldParser.SetDelimiters(",");
-			textFieldParser.ReadLine();
-			while (!textFieldParser.EndOfData)
-			{
-				string[] array = textFieldParser.ReadFields();
-				Node node2 = node;
-				int num = 0;
-				for (num = 0; num < 10 && array[num] != ":"; num++)
-				{
-					if (!(array[num] == ""))
-					{
-						string text = array[num];
-						if (node2.Children == null)
-						{
-							node2.Children = new List<Node>();
-						}
-						List<Node> list = (List<Node>)node2.Children;
-						if (list.Count == 0 || text != list[list.Count - 1].Name)
-						{
-							Node node3 = new Node();
-							node3.Name = text;
-							list.Add(node3);
-							node2 = node3;
-						}
-						else
-						{
-							node2 = list[list.Count - 1];
-						}
-					}
-				}
-				for (num++; num < array.Length && array[num] == ""; num++)
-				{
-				}
-				node2.Children = readItem(array, num);
-			}
-			return node;
-		}
+                        int i = 0;
+                        for ( i = 0; i < 10 && fields[i] != ":"; i++ )
+                        {
+                            if ( fields[i] == "" )
+                                continue;
 
-		private static void WriteMTable(Stream stream, Node root, WriteMTableItem writeItem, GetMTableItemSize getItemSize)
-		{
-			using BinaryWriter binaryWriter = new BinaryWriter(stream);
-			List<Node> list = (List<Node>)root.Children;
-			int num = (1 + list.Count) * 2;
-			ushort[] array = new ushort[list.Count];
-			binaryWriter.BaseStream.Position = num;
-			for (int i = 0; i < list.Count; i++)
-			{
-				Node node = list[i];
-				List<int> list2 = new List<int>();
-				while (node.Children is List<Node> list3)
-				{
-					list2.Add(list3.Count);
-					node = list3[0];
-				}
-				int item = getItemSize(node.Children);
-				list2.Add(item);
-				for (int num2 = list2.Count - 2; num2 >= 0; num2--)
-				{
-					list2[num2] *= list2[num2 + 1];
-				}
-				array[i] = (ushort)binaryWriter.BaseStream.Position;
-				binaryWriter.Write((byte)(list2.Count - 1));
-				for (int j = 1; j < list2.Count; j++)
-				{
-					binaryWriter.Write((byte)list2[j]);
-				}
-				WriteArrayDim(binaryWriter, list[i], writeItem);
-			}
-			Utility.PadStream(binaryWriter.BaseStream);
-			binaryWriter.BaseStream.Position = 0L;
-			binaryWriter.Write((ushort)list.Count);
-			ushort[] array2 = array;
-			foreach (ushort num3 in array2)
-			{
-				binaryWriter.Write((ushort)(num3 - num));
-			}
-		}
+                            string key = fields[i];
+                            Node child;
+                            if ( curLevel.Children == null )
+                            {
+                                curLevel.Children = new List<Node>();
+                            }
+                            var children = (List<Node>) curLevel.Children;
+                            if ( children.Count == 0 || key != children[children.Count - 1].Name )
+                            {
+                                child = new Node();
+                                child.Name = key;
+                                children.Add( child );
+                                curLevel = child;
+                            }
+                            else
+                            {
+                                curLevel = children[children.Count - 1];
+                            }
+                        }
 
-		private static void WriteArrayDim(BinaryWriter writer, Node node, WriteMTableItem writeItem)
-		{
-			if (node.Children is List<Node> list)
-			{
-				{
-					foreach (Node item in list)
-					{
-						WriteArrayDim(writer, item, writeItem);
-					}
-					return;
-				}
-			}
-			writeItem(writer, node.Children);
-		}
+                        for ( i++; i < fields.Length && fields[i] == ""; i++ )
+                        {
+                        }
 
-		public static void ConvertMTable(Stream inStream, Stream outStream, ReadMTableItem readItem, WriteMTableItem writeItem, GetMTableItemSize getItemSize)
-		{
-			Node root = ReadMTable(inStream, readItem);
-			WriteMTable(outStream, root, writeItem, getItemSize);
-		}
-	}
+                        curLevel.Children = readItem( fields, i );
+                    }
+                }
+                return root;
+            }
 
-	private static class TableReader
-	{
-		public class Node
-		{
-			public string Name;
+            private static void WriteMTable(
+                Stream stream, Node root, WriteMTableItem writeItem, GetMTableItemSize getItemSize )
+            {
+                using ( var writer = new BinaryWriter( stream ) )
+                {
+                    var itemList = (List<Node>) root.Children;
+                    int basePtr = (1 + itemList.Count) * 2;
+                    var ptrs = new ushort[itemList.Count];
 
-			public object Child;
-		}
+                    writer.BaseStream.Position = basePtr;
 
-		private static List<Node> ReadTable(Stream stream, ReadMTableItem readItem)
-		{
-			List<Node> list = new List<Node>();
-			using TextFieldParser textFieldParser = new TextFieldParser(stream);
-			textFieldParser.SetDelimiters(",");
-			textFieldParser.ReadLine();
-			while (!textFieldParser.EndOfData)
-			{
-				string[] array = textFieldParser.ReadFields();
-				string name = array[0];
-				Node node = new Node();
-				node.Name = name;
-				node.Child = readItem(array, 1);
-				list.Add(node);
-			}
-			return list;
-		}
+                    for ( int i = 0; i < itemList.Count; i++ )
+                    {
+                        var node = itemList[i];
+                        var dimSizes = new List<int>();
+                        while ( true )
+                        {
+                            var list = node.Children as List<Node>;
+                            if ( list != null )
+                            {
+                                dimSizes.Add( list.Count );
+                                Debug.Assert( list.Count > 0 );
+                                node = list[0];
+                            }
+                            else
+                            {
+                                int size = getItemSize( node.Children );
+                                dimSizes.Add( size );
+                                break;
+                            }
+                        }
+                        for ( int j = dimSizes.Count - 2; j >= 0; j-- )
+                        {
+                            dimSizes[j] *= dimSizes[j + 1];
+                        }
+                        ptrs[i] = (ushort) writer.BaseStream.Position;
+                        writer.Write( (byte) (dimSizes.Count - 1) );
+                        for ( int j = 1; j < dimSizes.Count; j++ )
+                        {
+                            writer.Write( (byte) dimSizes[j] );
+                        }
+                        WriteArrayDim( writer, itemList[i], writeItem );
+                    }
 
-		private static void WriteTable(Stream stream, List<Node> itemList, WriteMTableItem writeItem, GetMTableItemSize getItemSize)
-		{
-			using BinaryWriter binaryWriter = new BinaryWriter(stream);
-			int num = (1 + itemList.Count) * 2;
-			ushort[] array = new ushort[itemList.Count];
-			binaryWriter.BaseStream.Position = num;
-			for (int i = 0; i < itemList.Count; i++)
-			{
-				Node node = itemList[i];
-				array[i] = (ushort)Utility.AlignStream(binaryWriter.BaseStream, 2);
-				writeItem(binaryWriter, node.Child);
-			}
-			Utility.PadStream(binaryWriter.BaseStream);
-			binaryWriter.BaseStream.Position = 0L;
-			binaryWriter.Write((ushort)itemList.Count);
-			ushort[] array2 = array;
-			foreach (ushort num2 in array2)
-			{
-				binaryWriter.Write((ushort)(num2 - num));
-			}
-		}
+                    Utility.PadStream( writer.BaseStream );
 
-		public static void ConvertTable(Stream inStream, Stream outStream, ReadMTableItem readItem, WriteMTableItem writeItem, GetMTableItemSize getItemSize)
-		{
-			List<Node> itemList = ReadTable(inStream, readItem);
-			WriteTable(outStream, itemList, writeItem, getItemSize);
-		}
-	}
+                    writer.BaseStream.Position = 0;
+                    writer.Write( (ushort) itemList.Count );
+                    foreach ( var ptr in ptrs )
+                    {
+                        writer.Write( (ushort) (ptr - basePtr) );
+                    }
+                }
+            }
 
-	public delegate T ReadTableItem<T>(string[] fields);
+            private static void WriteArrayDim(
+                BinaryWriter writer, Node node, WriteMTableItem writeItem )
+            {
+                var list = node.Children as List<Node>;
 
-	private static SpriteAnim ReadSpriteAnim(string[] fields, int index)
-	{
-		int num = index;
-		int num2 = int.Parse(fields[num]);
-		SpriteAnim spriteAnim = new SpriteAnim();
-		spriteAnim.Frames = new SpriteFrame[num2];
-		spriteAnim.Width = byte.Parse(fields[num + 1]);
-		spriteAnim.Height = byte.Parse(fields[num + 2]);
-		num += 3;
-		for (int i = 0; i < num2; i++)
-		{
-			for (; num < fields.Length && fields[num] == ""; num++)
-			{
-			}
-			SpriteFrame spriteFrame = new SpriteFrame();
-			spriteFrame.X = byte.Parse(fields[num]);
-			spriteFrame.Y = byte.Parse(fields[num + 1]);
-			spriteFrame.Flags = byte.Parse(fields[num + 2]);
-			num += 3;
-			spriteAnim.Frames[i] = spriteFrame;
-		}
-		return spriteAnim;
-	}
+                if ( list != null )
+                {
+                    foreach ( var child in list )
+                    {
+                        WriteArrayDim( writer, child, writeItem );
+                    }
+                }
+                else
+                {
+                    writeItem( writer, node.Children );
+                }
+            }
 
-	private static void WriteSpriteAnim(BinaryWriter writer, object obj)
-	{
-		SpriteAnim spriteAnim = (SpriteAnim)obj;
-		writer.Write((byte)spriteAnim.Frames.Length);
-		writer.Write(spriteAnim.Width);
-		writer.Write(spriteAnim.Height);
-		SpriteFrame[] frames = spriteAnim.Frames;
-		foreach (SpriteFrame spriteFrame in frames)
-		{
-			writer.Write(spriteFrame.X);
-			writer.Write(spriteFrame.Y);
-			writer.Write(spriteFrame.Flags);
-		}
-	}
+            public static void ConvertMTable(
+                Stream inStream,
+                Stream outStream,
+                ReadMTableItem readItem,
+                WriteMTableItem writeItem,
+                GetMTableItemSize getItemSize )
+            {
+                var root = ReadMTable( inStream, readItem );
+                WriteMTable( outStream, root, writeItem, getItemSize );
+            }
+        }
 
-	private static int GetSpriteAnimSize(object obj)
-	{
-		SpriteAnim spriteAnim = (SpriteAnim)obj;
-		return 3 + spriteAnim.Frames.Length * 3;
-	}
+        static class TableReader
+        {
+            public class Node
+            {
+                public string Name;
+                public object Child;
+            }
 
-	public static void ConvertSpriteAnimMTable(Stream inStream, Stream outStream)
-	{
-		MTableReader.ConvertMTable(inStream, outStream, ReadSpriteAnim, WriteSpriteAnim, GetSpriteAnimSize);
-	}
+            private static List<Node> ReadTable( Stream stream, ReadMTableItem readItem )
+            {
+                var list = new List<Node>();
 
-	public static void ConvertSpriteAnimTable(Stream inStream, Stream outStream)
-	{
-		TableReader.ConvertTable(inStream, outStream, ReadSpriteAnim, WriteSpriteAnim, GetSpriteAnimSize);
-	}
+                using ( var parser = new TextFieldParser( stream ) )
+                {
+                    parser.SetDelimiters( "," );
+                    parser.ReadLine();              // Skip the header
 
-	public static ushort[,] ReadHexMap16(Stream stream)
-	{
-		ushort[,] array = null;
-		List<string[]> list = new List<string[]>();
-		using (TextFieldParser textFieldParser = new TextFieldParser(stream))
-		{
-			textFieldParser.SetDelimiters(",");
-			while (!textFieldParser.EndOfData)
-			{
-				string[] item = textFieldParser.ReadFields();
-				list.Add(item);
-			}
-		}
-		int count = list.Count;
-		int num = list[0].Length;
-		array = new ushort[count, num];
-		for (int i = 0; i < count; i++)
-		{
-			string[] array2 = list[i];
-			for (int j = 0; j < num; j++)
-			{
-				array[i, j] = ushort.Parse(array2[j], NumberStyles.HexNumber);
-			}
-		}
-		return array;
-	}
+                    while ( !parser.EndOfData )
+                    {
+                        var fields = parser.ReadFields();
+                        var key = fields[0];
+                        var node = new Node();
+                        node.Name = key;
+                        node.Child = readItem( fields, 1 );
+                        list.Add( node );
+                    }
+                }
+                return list;
+            }
 
-	public static byte[] ReadHexArray8(Stream stream, byte[] fieldLengths)
-	{
-		byte[] array = null;
-		List<string[]> list = new List<string[]>();
-		using (TextFieldParser textFieldParser = new TextFieldParser(stream))
-		{
-			textFieldParser.SetDelimiters(",");
-			textFieldParser.ReadLine();
-			while (!textFieldParser.EndOfData)
-			{
-				string[] item = textFieldParser.ReadFields();
-				list.Add(item);
-			}
-		}
-		int count = list.Count;
-		array = new byte[count];
-		for (int i = 0; i < count; i++)
-		{
-			string[] array2 = list[i];
-			byte b = 0;
-			int num = 0;
-			for (int j = 0; j < array2.Length && j < fieldLengths.Length; j++)
-			{
-				if (fieldLengths[j] != 0)
-				{
-					int num2 = (1 << (int)fieldLengths[j]) - 1;
-					int num3 = byte.Parse(array2[j], NumberStyles.HexNumber);
-					num3 &= num2;
-					num3 <<= num;
-					b = (byte)(b | num3);
-					num += fieldLengths[j];
-				}
-			}
-			array[i] = b;
-		}
-		return array;
-	}
+            private static void WriteTable(
+                Stream stream, List<Node> itemList, WriteMTableItem writeItem, GetMTableItemSize getItemSize )
+            {
+                const int Alignment = 2;
 
-	public static List<T> ReadTable<T>(Stream stream, ReadTableItem<T> readItem)
-	{
-		List<T> list = new List<T>();
-		using TextFieldParser textFieldParser = new TextFieldParser(stream);
-		textFieldParser.SetDelimiters(",");
-		textFieldParser.ReadLine();
-		while (!textFieldParser.EndOfData)
-		{
-			string[] fields = textFieldParser.ReadFields();
-			T item = readItem(fields);
-			list.Add(item);
-		}
-		return list;
-	}
+                using ( var writer = new BinaryWriter( stream ) )
+                {
+                    int basePtr = (1 + itemList.Count) * 2;
+                    var ptrs = new ushort[itemList.Count];
+
+                    writer.BaseStream.Position = basePtr;
+
+                    for ( int i = 0; i < itemList.Count; i++ )
+                    {
+                        var node = itemList[i];
+                        ptrs[i] = (ushort) Utility.AlignStream( writer.BaseStream, Alignment );
+                        writeItem( writer, node.Child );
+                    }
+
+                    Utility.PadStream( writer.BaseStream );
+
+                    writer.BaseStream.Position = 0;
+                    writer.Write( (ushort) itemList.Count );
+                    foreach ( var ptr in ptrs )
+                    {
+                        writer.Write( (ushort) (ptr - basePtr) );
+                    }
+                }
+            }
+
+            public static void ConvertTable(
+                Stream inStream,
+                Stream outStream,
+                ReadMTableItem readItem,
+                WriteMTableItem writeItem,
+                GetMTableItemSize getItemSize )
+            {
+                var list = ReadTable( inStream, readItem );
+                WriteTable( outStream, list, writeItem, getItemSize );
+            }
+        }
+
+        private static SpriteAnim ReadSpriteAnim( string[] fields, int index )
+        {
+            int i = index;
+            int count = int.Parse( fields[i] );
+            var anim = new SpriteAnim();
+            anim.Frames = new SpriteFrame[count];
+            anim.Width = byte.Parse( fields[i + 1] );
+            anim.Height = byte.Parse( fields[i + 2] );
+            i += 3;
+
+            for ( int j = 0; j < count; j++ )
+            {
+                for ( ; i < fields.Length && fields[i] == ""; i++ )
+                {
+                }
+
+                var frame = new SpriteFrame();
+                frame.X = byte.Parse( fields[i] );
+                frame.Y = byte.Parse( fields[i + 1] );
+                frame.Flags = byte.Parse( fields[i + 2] );
+                i += 3;
+                anim.Frames[j] = frame;
+            }
+
+            return anim;
+        }
+
+        private static void WriteSpriteAnim( BinaryWriter writer, object obj )
+        {
+            var anim = (SpriteAnim) obj;
+
+            writer.Write( (byte) anim.Frames.Length );
+            writer.Write( anim.Width );
+            writer.Write( anim.Height );
+
+            foreach ( var frame in anim.Frames )
+            {
+                writer.Write( frame.X );
+                writer.Write( frame.Y );
+                writer.Write( frame.Flags );
+            }
+        }
+
+        private static int GetSpriteAnimSize( object obj )
+        {
+            var anim = (SpriteAnim) obj;
+            int size = 3 + anim.Frames.Length * 3;
+            return size;
+        }
+
+        public static void ConvertSpriteAnimMTable( Stream inStream, Stream outStream )
+        {
+            MTableReader.ConvertMTable(
+                inStream, outStream, ReadSpriteAnim, WriteSpriteAnim, GetSpriteAnimSize );
+        }
+
+        public static void ConvertSpriteAnimTable( Stream inStream, Stream outStream )
+        {
+            TableReader.ConvertTable(
+                inStream, outStream, ReadSpriteAnim, WriteSpriteAnim, GetSpriteAnimSize );
+        }
+
+        public static ushort[,] ReadHexMap16( Stream stream )
+        {
+            ushort[,] map = null;
+            var lines = new List<string[]>();
+
+            using ( var parser = new TextFieldParser( stream ) )
+            {
+                parser.SetDelimiters( "," );
+
+                while ( !parser.EndOfData )
+                {
+                    var fields = parser.ReadFields();
+                    lines.Add( fields );
+                }
+            }
+
+            int rowCount = lines.Count;
+            int colCount = lines[0].Length;
+            map = new ushort[rowCount, colCount];
+
+            for ( int r = 0; r < rowCount; r++ )
+            {
+                var line = lines[r];
+                for ( int c = 0; c < colCount; c++ )
+                {
+                    map[r, c] = ushort.Parse( line[c], NumberStyles.HexNumber );
+                }
+            }
+            return map;
+        }
+
+        public static byte[] ReadHexArray8( Stream stream, byte[] fieldLengths )
+        {
+            byte[] array = null;
+            var lines = new List<string[]>();
+
+            using ( var parser = new TextFieldParser( stream ) )
+            {
+                parser.SetDelimiters( "," );
+                // Throw away the header line.
+                parser.ReadLine();
+
+                while ( !parser.EndOfData )
+                {
+                    var fields = parser.ReadFields();
+                    lines.Add( fields );
+                }
+            }
+
+            int rowCount = lines.Count;
+            array = new byte[rowCount];
+
+            for ( int r = 0; r < rowCount; r++ )
+            {
+                var line = lines[r];
+                byte b = 0;
+                int offset = 0;
+                for ( int c = 0; c < line.Length && c < fieldLengths.Length; c++ )
+                {
+                    if ( fieldLengths[c] == 0 )
+                        continue;
+                    int mask = (1 << fieldLengths[c]) - 1;
+                    int f = byte.Parse( line[c], NumberStyles.HexNumber );
+                    f &= mask;
+                    f <<= offset;
+                    b = (byte) (b | f);
+                    offset += fieldLengths[c];
+                }
+                array[r] = b;
+            }
+            return array;
+        }
+
+        public delegate T ReadTableItem<T>( string[] fields );
+
+        public static List<T> ReadTable<T>( Stream stream, ReadTableItem<T> readItem )
+        {
+            var list = new List<T>();
+
+            using ( var parser = new TextFieldParser( stream ) )
+            {
+                parser.SetDelimiters( "," );
+                parser.ReadLine();              // Skip the header
+
+                while ( !parser.EndOfData )
+                {
+                    var fields = parser.ReadFields();
+                    var node = readItem( fields );
+                    list.Add( node );
+                }
+            }
+            return list;
+        }
+    }
 }

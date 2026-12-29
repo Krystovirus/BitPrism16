@@ -75,13 +75,22 @@ public static class NameLanguages
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private static string Current => DialogueAlphabets.Language ?? "us";
+    private static string Current => JapaneseMessages.Chinese ? "zh" : DialogueAlphabets.Language ?? "us";
 
     /// <summary>A name was written in this version (the name screen's END).</summary>
     public static void Written(int slot)
     {
         var e = Read();
-        e[slot] = new Entry { Language = Current, Letters = NameScript.Current.ReadName(ZeldaRtl.Env.sram, slot * kSlotSize + kNameOffs) };
+        string[] letters = null;
+        if (JapaneseMessages.Chinese)
+            ChineseRomUi.TryGetNameLetters(ZeldaRtl.Env.sram, slot * kSlotSize + kNameOffs, out letters);
+        e[slot] = new Entry
+        {
+            Language = Current,
+            Letters = JapaneseMessages.Chinese
+                ? letters
+                : NameScript.Current.ReadName(ZeldaRtl.Env.sram, slot * kSlotSize + kNameOffs),
+        };
         Write(e);
     }
 
@@ -104,6 +113,58 @@ public static class NameLanguages
     {
         var e = Read();
         byte[] sram = ZeldaRtl.Env.sram;
+        if (JapaneseMessages.Chinese)
+        {
+            bool sramChanged = false;
+            bool namesChanged = false;
+            for (int slot = 0; slot < 3; slot++)
+            {
+                int at = slot * kSlotSize;
+                if (BitConverter.ToUInt16(sram, at + 0x3e5) != 0x55aa)
+                    continue;
+                int nameAt = at + kNameOffs;
+                if (ChineseRomUi.HasTaggedName(sram, nameAt))
+                {
+                    if (e[slot].Language != Current && ChineseRomUi.TryGetNameLetters(sram, nameAt, out var taggedLetters))
+                    {
+                        e[slot] = new Entry { Language = Current, Letters = taggedLetters };
+                        namesChanged = true;
+                    }
+                    continue;
+                }
+
+                // Earlier Chinese builds stored the Link sample as four untagged kana tiles. Use the sidecar's
+                // Unicode letters to recover those names; leave unknown older scripts intact instead of replacing
+                // every save with the sample name.
+                if (e[slot].Language == Current && e[slot].Letters == null)
+                    continue;
+                string[] letters = e[slot].Letters ?? NameScript.Usa.ReadName(sram, nameAt);
+                if (!ChineseRomUi.TryEncodeName(letters, out ushort[] nameCodes, out var savedLetters))
+                    continue;
+
+                bool copied = false;
+                foreach (int copy in new[] { at, at + kBackup })
+                {
+                    if (!SelectFile.Intro_CheckCksum(sram, copy))
+                        continue;
+                    for (int i = 0; i < nameCodes.Length; i++)
+                        BitConverter.TryWriteBytes(sram.AsSpan(copy + kNameOffs + i * 2), nameCodes[i]);
+                    SelectFile.Intro_FixCksum(sram, copy);
+                    copied = true;
+                }
+                if (copied)
+                {
+                    e[slot] = new Entry { Language = Current, Letters = savedLetters };
+                    sramChanged = true;
+                    namesChanged = true;
+                }
+            }
+            if (sramChanged)
+                ZeldaRtl.ZeldaWriteSram();
+            if (namesChanged)
+                Write(e);
+            return;
+        }
         var script = NameScript.Current;
         bool changed = false;
         for (int slot = 0; slot < 3; slot++)
@@ -135,8 +196,17 @@ public static class NameLanguages
     }
 
     /// <summary>The player's name of a file (slot 0-2) as the version played writes it, blanks trimmed.</summary>
-    public static string NameOf(int slot) =>
-        string.Concat(NameScript.Current.ReadName(ZeldaRtl.Env.sram, slot * kSlotSize + kNameOffs)).Trim();
+    public static string NameOf(int slot)
+    {
+        if (JapaneseMessages.Chinese)
+        {
+            if (ChineseRomUi.TryGetNameLetters(ZeldaRtl.Env.sram, slot * kSlotSize + kNameOffs, out var chineseName))
+                return string.Concat(chineseName).TrimEnd();
+            string[] remembered = Read()[slot].Letters;
+            return remembered == null ? string.Empty : string.Concat(remembered).TrimEnd();
+        }
+        return string.Concat(NameScript.Current.ReadName(ZeldaRtl.Env.sram, slot * kSlotSize + kNameOffs)).Trim();
+    }
 
     /// <summary>
     /// What <paramref name="take"/> gives of the game while it does not know the player's name: every file is called Link, by as many letters

@@ -487,6 +487,7 @@ public static partial class Dungeon
             int m = DoorBit(sl, sl & 7);
             SetDoorIncl(m);
             SetDoorOpened(m);
+            DungBigRoom.LockOpened(sl);   // port: a mod's big room: its other face, past the seam
             ctr = 4;
         }
         set_ctr:

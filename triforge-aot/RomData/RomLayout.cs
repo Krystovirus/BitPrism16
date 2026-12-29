@@ -38,6 +38,9 @@ public sealed partial class RomLayout
 
     // the sound chip's banks
     public int SoundBankIntro, SoundBankIndoor, SoundBankEnding;
+    /// <summary>A hack whose songs lie in other places than Music reads them from, for the game's own sound driver: its
+    /// banks are taken as its ROM has them.</summary>
+    public bool RawSoundBanks;
 
     // the overworld
     public int OwAreaHeads, OwIsSmall, OwAuxTileTheme, OwBgPalettes, OwSignText, OwMusicSets, OwMusicSets2, OwSecretsOffs;
@@ -287,6 +290,135 @@ public sealed partial class RomLayout
             new("kOverworldMapPaletteData", true, 0x8ADB27, 256),
         },
     };
+
+    /// <summary>
+    /// Parallel Worlds 1.23, a hack of the USA's ROM: its rooms, their first layouts and their sprites' list moved, the
+    /// rest where the USA's is. What its code does otherwise: the game's CodeRevision "pw".
+    /// </summary>
+    public static readonly RomLayout ParallelWorlds = MakeParallelWorlds();
+
+    private static RomLayout MakeParallelWorlds()
+    {
+        var L = (RomLayout)Us.MemberwiseClone();
+        L.CodeRevision = "pw";
+        L.RawSoundBanks = true;        // (the driver, samples and effects are the original's byte for byte)
+        L.SoundBankEnding = 0x9ACFF3;  // (00:8932)
+        L.RoomData = 0x0A8000;         // (its loader's operand, 00:874C)
+        L.DefaultRooms = 0x20879C;     // (00:882D)
+        L.RoomSprites = 0x89D46C;      // (09:C298)
+        // each room's own three sprite palettes; its item menu's and file screens' words
+        L.CodeTables = new Raw[]
+        {
+            new("kRoomSpritePalettes", false, 0x288023, 296 * 3),
+            new("kProgressIconPendantsBg", true, 0x8DE860, 90),
+            new("kProgressIconCrystalsBg", true, 0x8DE914, 90),
+            new("kHudEquipmentDungeonItemText", true, 0x8DED09, 16),
+            new("kHudItemText", true, 0x8DF1C9, 320),
+            new("kHudBottlesItemText", true, 0x8DF449, 128),
+            new("kHudMushroomItemText", true, 0x8DF549, 16),
+            new("kHudFluteItemText", true, 0x8DF569, 32),
+            new("kHudMirrorItemText", true, 0x8DF5A9, 16),
+            new("kHudBowItemText", true, 0x8DF5C9, 48),
+            new("kSelectFile_Gfx0", false, 0x8CDE6A, 0x144),
+            new("kSelectFile_Func3_Data", false, 0x8CDD6D, 253),
+            new("kCopyFile_SelectionAndBlinker_Tab", false, 0x8CE0AB, 173),
+            new("kCopyFile_SelectionAndBlinker_Tab1", false, 0x8CD0ED, 73),
+            new("kCopyFile_TargetSelectionAndBlink_Tab0", false, 0x8CE158, 133),
+            new("kCopyFile_TargetSelectionAndBlink_Tab2", false, 0x8CD23A, 49),
+            new("kKILLFile_ChooseTarget_Tab", false, 0x8CDFAE, 253),
+            new("kKILLFile_ChooseTarget_Tab2", false, 0x8CD41E, 101),
+            new("kAttract_Legendgraphics_2", false, 0x8CFC4C, 197),
+            new("kAttract_Legendgraphics_3", false, 0x8CFD13, 197),
+            new("kPolyhedralPalette", true, 0x8CC425, 8),
+            new("kEnding_Digits_ScrollY", true, 0x8EBC51, 14),
+            new("kMainTilesets", false, 0x80E073, 37 * 8),
+            new("kAuxTilesets", false, 0x80DD97, 82 * 4), new("kSpriteTilesets", false, 0x80DB57, 144 * 4),
+            // the USA's tables its hack changed in place
+            new("kReceiveItemMsgs", true, 0x88C2DD, 76),
+            new("kMoveGravestone_Y", true, 0x89993A, 8),
+            new("kMoveGravestone_X", true, 0x89994A, 15),
+            new("kMoveGravestone_Y1", true, 0x899968, 15),
+            new("kMoveGravestone_X1", true, 0x899986, 15),
+            new("kMoveGravestone_Pos", true, 0x8999A4, 15),
+            new("kEntranceTrigger_BaseY", true, 0x88F824, 4),
+            new("kEntranceTrigger_BaseX", true, 0x88F82C, 4),
+            new("kEntranceTrigger_SizeX", true, 0x88F83C, 4),
+            new("kDungeonExit_To", false, 0x80F939, 12),
+            new("kWatergateLayout", false, 0x84F1CD, 17),
+            new("kEnding1_TargetScrollY", true, 0x8E98D8, 16),
+            new("kEnding1_TargetScrollX", true, 0x8E98F8, 16),
+            new("kEnding_SceneWays", true, 0x8E9918, 32),
+            new("kEnding_ScenePlaces", true, 0x8E9A76, 170),
+            new("kEnding_SceneLists", true, 0x8E9BCA, 32),
+            new("kEnding_Case15_Y", false, 0x8EACE1, 4),
+            new("kMaxBombsForLevel", false, 0x8DDB48, 8),
+            new("kMaxArrowsForLevel", false, 0x8DDB58, 8),
+            new("kMaxBombsForLevelHex", false, 0x8DDB40, 8),
+            new("kMaxArrowsForLevelHex", false, 0x8DDB50, 8),
+            new("kBirdTravel_x_lo", false, 0x8AB763, 8),
+            new("kBirdTravel_x_hi", false, 0x8AB76B, 8),
+            new("kBirdTravel_y_lo", false, 0x8AB773, 8),
+            new("kBirdTravel_y_hi", false, 0x8AB77B, 8),
+            new("kOwMapCrystal0_x", true, 0x8ABDE4, 9),
+            new("kOwMapCrystal0_y", true, 0x8ABDF6, 9),
+            new("kOwMapCrystal1_x", true, 0x8ABE08, 9),
+            new("kOwMapCrystal1_y", true, 0x8ABE1A, 9),
+            new("kOwMapCrystal2_x", true, 0x8ABE2C, 9),
+            new("kOwMapCrystal2_y", true, 0x8ABE3E, 9),
+            new("kOwMapCrystal3_x", true, 0x8ABE50, 9),
+            new("kOwMapCrystal3_y", true, 0x8ABE62, 9),
+            new("kOwMapCrystal4_x", true, 0x8ABE74, 9),
+            new("kOwMapCrystal4_y", true, 0x8ABE86, 9),
+            new("kOwMapCrystal5_x", true, 0x8ABE98, 9),
+            new("kOwMapCrystal5_y", true, 0x8ABEAA, 9),
+            new("kOwMapCrystal6_x", true, 0x8ABEBC, 9),
+            new("kOwMapCrystal6_y", true, 0x8ABECE, 9),
+            new("kMemoryLocationToGiveItemTo", true, 0x8984E8, 76),
+            new("kSecondaryOverlayPerOw", true, 0x82EDC5, 128),
+            new("kSpecialSwitchArea_Screen", true, 0x8EDE31, 4),
+            new("kSpecialSwitchArea_Direction", true, 0x8EDE39, 4),
+            new("kSpecialSwitchAreaB_Direction", true, 0x8EDEDA, 3),
+            new("kReceiveItemAlternates", false, 0x87B528, 76),
+            new("kPoly_Models", false, 0x89FF8C, 0x74),   // (its Triforce: 4 corners, 4 sides)
+            // (the backdrop's colours: the operands of LDX)
+            new("kSetFixedCol_Light", true, 0x8BFEA9, 1), new("kSetFixedCol_Dark", true, 0x8BFEB3, 1), new("kSetFixedCol_Special", true, 0x8BFE75, 1),
+            new("kGetOwBgColor_Light", true, 0x8ED645, 1), new("kGetOwBgColor_Dark", true, 0x8ED64F, 1),
+            new("kGetOwBgColor_Special", true, 0x8ED640, 1), new("kGetOwBgColor_Default", true, 0x8ED625, 1),
+            new("kSprite_Func14_Damage", false, 0x86ED33, 12),
+            new("kEnemyDamages", false, 0x8DB8F1, 128), new("kPw_DamagesPast", false, 0x8DB971, 128),   // (the net's class goes past the table)
+            new("kDungPalinfos", false, 0x8ED460, 164),
+            new("kPolyhedralPalette", true, 0x8CC425, 8),
+            new("kPw_CreditsPalette", true, 0x9BB790, 21),
+            new("kDiggingGameGuy_Items", false, 0x9DFD86, 4),
+            new("kSpriteInit_BumpDamage", false, 0x8DB266, 243),
+            new("kSpriteInit_Flags3", false, 0x8DB359, 243),
+            new("kOverworldAreaSprcollSizes", false, 0x89C635, 192),
+            new("kSpawnSecretItems", false, 0x8681F4, 22),
+            new("kWishPond2_OamFlags", false, 0x89849C, 76),
+            new("kPikit_DrawGrabbedItem_Flags", false, 0x8DD853, 5),
+            new("kWishPondMsgs", false, 0x86C9BE, 5),
+            new("kVelocityToAngle_Past", false, 0x9DF614, 25), new("kPrepLanmolas_Past", false, 0x85A37A, 1),   // (read past the two tables' ends)
+            // its status display and its item menu (the game's Hud.ParallelWorlds.cs)
+            new("kPw_StatusTemplate", true, 0x8DFE77, 140),
+            new("kPw_MagicGauge", false, 0x8DFDEF, 132),
+            new("kPw_MagicWait", false, 0x87FE38, 8), new("kPw_OwMusicSets2", false, 0xA1C000, 0xC0),
+            new("kPw_PlaceNames", true, 0x20A800, 168 * 20),
+            new("kPw_NameOfEntrance", false, 0x20A500, 133),
+            new("kPw_IconTables", true, 0x8DFA93, 33),
+            new("kPw_Icons", false, 0x8DF629, 0x308),
+            new("kPw_MenuPlaces", true, 0x8DE5A4, 24),
+            new("kPw_ClockBox", true, 0x8DE93C, 40),
+        };
+        L.CodeConstants = new (string, byte[])[] { ("kEnding_Credits_Lines", Words(805)) };   // (0E:BE48)
+        // its staff roll is another text (28:B806, 28:B813)
+        L.Misc = Us.Misc.Select(m => m.Name switch
+        {
+            "kEnding_Credits_Text" => new Raw(m.Name, false, 0xA89000, 4250),
+            "kEnding_Credits_Offs" => new Raw(m.Name, true, 0xA8B93D, 805),
+            _ => m,
+        }).ToArray();
+        return L;
+    }
 
     /// <summary>
     /// Zelda no Densetsu: Kamigami no Triforce (Japan 1.0, the speedrunners' version): the same world, its data moved

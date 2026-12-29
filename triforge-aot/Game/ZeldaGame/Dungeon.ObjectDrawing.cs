@@ -271,8 +271,9 @@ public static partial class Dungeon
     public static void RoomDraw_SinglePot(int srcIdx, int dstIdx, int dsto)
     {
         int i = dung_misc_objs_index >> 1;
+        if (!ObjectSlots.Take(i)) return;   // port
         dung_misc_objs_index += 2;
-        Set_dung_replacement_tile_state(i, 0x1111);
+        ObjectSlots.SetState(i, 0x1111);
         Set_dung_object_pos_in_objdata(i, dung_load_ptr_offs);
         Set_dung_object_tilemap_pos(i, (ushort)((dsto * 2) | (dung_line_ptrs_row0 != 0x4000 ? 0 : 0x2000)));
         Set_replacement_tilemap_UL(i, 0x0d0e);
@@ -288,8 +289,9 @@ public static partial class Dungeon
     public static void RoomDraw_HammerPegSingle(int srcIdx, int dstIdx, int dsto)
     {
         int i = dung_misc_objs_index >> 1;
+        if (!ObjectSlots.Take(i)) return;   // port
         dung_misc_objs_index += 2;
-        Set_dung_replacement_tile_state(i, 0x4040);
+        ObjectSlots.SetState(i, 0x4040);
         Set_dung_object_pos_in_objdata(i, dung_load_ptr_offs);
         Set_dung_object_tilemap_pos(i, (ushort)((dsto * 2) | (dung_line_ptrs_row0 != 0x4000 ? 0 : 0x2000)));
         Set_replacement_tilemap_UL(i, 0x19d8);
@@ -332,7 +334,8 @@ public static partial class Dungeon
     public static void DrawBigGraySegment(int a, int srcIdx, int dstIdx, int dsto)
     {
         int i = dung_misc_objs_index >> 1;
-        Set_dung_replacement_tile_state(i, (ushort)a);
+        if (!ObjectSlots.Take(i)) return;   // port
+        ObjectSlots.SetState(i, (ushort)a);
         dung_misc_objs_index += 2;
         Set_dung_object_pos_in_objdata(i, dung_load_ptr_offs);
         Set_dung_object_tilemap_pos(i, (ushort)(dsto * 2 | (dung_line_ptrs_row0 != 0x4000 ? 0 : 0x2000)));
@@ -363,7 +366,8 @@ public static partial class Dungeon
     public static void Object_BombableFloorHelper(int a, int srcIdx, int srcBelowIdx, int dstIdx, int dsto)
     {
         int i = dung_misc_objs_index >> 1;
-        Set_dung_replacement_tile_state(i, (ushort)a);
+        if (!ObjectSlots.Take(i)) return;   // port
+        ObjectSlots.SetState(i, (ushort)a);
         dung_misc_objs_index += 2;
         Set_dung_object_pos_in_objdata(i, dung_load_ptr_offs);
         Set_dung_object_tilemap_pos(i, (ushort)(dsto * 2 | (dung_line_ptrs_row0 != 0x4000 ? 0 : 0x2000)));
@@ -618,7 +622,7 @@ public static partial class Dungeon
     public static void Dungeon_ResetTorchBackgroundAndPlayerInner()
     {
         Ancilla.Ancilla_TerminateSelectInteractives(0);
-        if (link_is_running != 0 && (enhanced_features0 & Features.kFeatures0_TurnWhileDashing) == 0)
+        if (link_is_running != 0 && (enhanced_features0 & Features.kFeatures0_TurnWhileDashing) == 0 && !ParallelWorlds.On)   // (02:8B10)
         {
             link_auxiliary_state = 0;
             link_incapacitated_timer = 0;

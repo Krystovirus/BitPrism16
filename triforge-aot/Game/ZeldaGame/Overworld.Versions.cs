@@ -64,13 +64,23 @@ public static partial class Overworld
     /// Japan 1.0: 02:C1B3 (Overworld_FinalizeEntryOntoScreen).</summary>
     internal static byte OverworldSongByRules() => (byte)(IsKakarikoBeforeAgahnim((byte)overworld_screen_index) ? 7 : 2);
 
+    /// <summary>port: the song after an area's edge where the music faded out: the one that goes on with another recording, else the place's.</summary>
+    internal static byte SongAfterEdge()
+    {
+        byte song = OpenWorld.SongGoesOn != 0 ? OpenWorld.SongGoesOn : OverworldSongByRules();
+        OpenWorld.SongGoesOn = 0;
+        return song;
+    }
+
     /// <summary>The flute's arrival: the same song, the light world's screen of the dark one counted.
     /// Japan 1.0: 0A:B949.</summary>
     internal static byte FluteSongByRules() =>
         (byte)GameHost.World.SongAt(SongMoment.FluteArrival, IsKakarikoBeforeAgahnim((byte)(overworld_screen_index & 0xbf)) ? 7 : 2);   // port: mods
 
     /// <summary>Crossing a screen's edge: leaving 0x68 while song 0x0E plays brings song 9 back; Kakariko before
-    /// Agahnim, left or entered, fades the music (no ambient, no moon pearl test). Japan 1.0: 02:A968.</summary>
+    /// Agahnim, left or entered, fades the music (no ambient, no moon pearl test). Japan 1.0: 02:A968.
+    /// port: these rules ask for nothing where the song stays the same, but an MSU Deluxe pack has a recording of it for each
+    /// place: where the next area's is another one, the song fades out there too and is asked for again.</summary>
     internal static void OverworldTransition_SongByRules(byte oldScreen, byte newScreen)
     {
         if (oldScreen == 0x68 && music_unk1 == 0x0e)
@@ -79,14 +89,23 @@ public static partial class Overworld
             music_control = 0xf1;
         if (IsKakarikoBeforeAgahnim(newScreen))
             music_control = 0xf1;
+        if (music_control != 0)
+            OpenWorld.SongGoesOn = 0;
+        else if (music_unk1 != 0xf1)   // (fading already: Link crosses another edge before the song is back, what it is stays)
+        {
+            OpenWorld.SongGoesOn = music_unk1 is not 0 and < 0xf0 && !Audio.ZeldaIsPlayingMusicTrack(music_unk1) ? music_unk1 : (byte)0;
+            if (OpenWorld.SongGoesOn != 0)
+                music_control = 0xf1;
+        }
     }
 
     /// <summary>A mosaic transition's start: the music fades except on a fixed list of screens (the woods, the
-    /// pedestal, the castle's...) once the Master Sword is out. Japan 1.0: 02:AD6C.</summary>
-    private static void MosaicTransition_FadeSongByRules()
+    /// pedestal, the castle's...) once the Master Sword is out. Japan 1.0: 02:AD6C.
+    /// port: <paramref name="always"/>, the open world: Link walks over the woods' edge, no transition runs.</summary>
+    internal static void MosaicTransition_FadeSongByRules(bool always = false)
     {
         byte sc = (byte)overworld_screen_index;
-        if (submodule_index != 0x0d && sc == 0)
+        if (submodule_index != 0x0d && sc == 0 && !always)
             return;
         if (sc == 0x2d || sc == 0x0f || sc == 0x81)
             return;
@@ -99,7 +118,7 @@ public static partial class Overworld
     /// <summary>A mosaic transition's end: song 2 (light world) or 9 (dark); in the woods 0x0D (dark), 5 before the
     /// Master Sword is drawn, else none; the pedestal's screen keeps its music (and from Japan 1.1 on the haunted
     /// grove's and 0x0F's: <see cref="CodeDifference.MosaicKeepsSongOnGroveAndFalls"/>). Japan 1.0: 02:B021.</summary>
-    private static void MosaicTransition_SongByRules()
+    internal static void MosaicTransition_SongByRules()
     {
         byte sc = (byte)overworld_screen_index;
         if (sc == 0x80)
@@ -112,7 +131,7 @@ public static partial class Overworld
         if (savegame_is_darkworld != 0)
             music_control = 0x0d;
         else if ((savegame_has_master_sword_flags & 0x40) != 0)
-            music_control = 0;
+            music_control = music_unk1 == 0xf1 ? OpenWorld.SongGoesOn : (byte)0;   // port: the song goes on there, in the woods' recording
         else
             music_control = 5;
     }

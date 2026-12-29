@@ -96,6 +96,37 @@ public static partial class Audio
         return 0;
     }
 
+    /// <summary>The effects the game asked for go to their channels, as the mods let them.</summary>
+    public static void SendEffects(byte a, byte b)
+    {
+        ApuWrite(2, a == 0 ? a : GameHost.Sound.EffectSent(1, a));
+        ApuWrite(3, b == 0 ? b : GameHost.Sound.EffectSent(2, b));
+    }
+
+    /// <summary>
+    /// An effect asked for in this frame is not heard, neither one that waits for the end of it nor one just sent (the sound of a
+    /// frame is made after it). False: it was not asked for.
+    /// </summary>
+    public static bool TakeBackEffect(int channel, int id)
+    {
+        bool taken = false;
+        if (channel == 1 && (Ram.sound_effect_1 & 0x3f) == id) { Ram.sound_effect_1 = 0; taken = true; }
+        if (channel == 2 && (Ram.sound_effect_2 & 0x3f) == id) { Ram.sound_effect_2 = 0; taken = true; }
+        int port = channel + 1;
+        ZeldaApuLock();
+        if ((g_apu_write[port] & 0x3f) == id)
+        {
+            g_apu_write[port] = 0;
+            if (g_apu_write_count != 0)   // (0: it plays already)
+                g_apu_write_ents[(g_apu_write_ent_pos - 1) & 0xf][port] = 0;
+            taken |= g_apu_write_count != 0;
+        }
+        // (a mod's file in its place, not begun)
+        taken |= s_voices.RemoveAll(v => v.pos == 0 && v.key == (channel) * 256 + id) != 0;
+        ZeldaApuUnlock();
+        return taken;
+    }
+
     private static bool s_pausedEffect;
 
     /// <summary>
@@ -108,10 +139,9 @@ public static partial class Audio
         byte a = Ram.sound_effect_1, b = Ram.sound_effect_2;
         if (a == 0 && b == 0 && !s_pausedEffect)
             return;
-        ApuWrite(2, a);
-        ApuWrite(3, b);
         Ram.sound_effect_1 = 0;
         Ram.sound_effect_2 = 0;
+        SendEffects(a, b);
         ZeldaPushApuState();
         s_pausedEffect = a != 0 || b != 0;
     }

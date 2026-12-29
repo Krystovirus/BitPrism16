@@ -13,6 +13,17 @@ public static partial class Sprite
     internal static bool Sprite_CheckIfBossScreenIsClear(int k) =>
         DungBigRoom.Active ? DungBigRoom.ScreenClearFor(k) : Sprite_CheckIfScreenIsClear();
 
+    private const byte kMiniMoldorm = 0x18;
+
+    // A Mini-Moldorm's tail is kept by its slot, and there is none past the game's: one of those, the last free one.
+    private static int FreeWormSlot()
+    {
+        for (int k = 15; k >= 0; k--)
+            if (sprite_state[k] == 0)
+                return k;
+        return -1;
+    }
+
     /// <summary>
     /// Port: Dungeon_LoadSprites for another part of a mod's big room (<see cref="DungBigRoom"/>): the part's list read
     /// as the game reads it (its dead sprites skipped by its own flags, key drops on the sprite before, overlords to
@@ -56,7 +67,9 @@ public static partial class Sprite
             last = -1;
             if ((kSpriteInit_DeflBits[type] & 1) == 0 && (sprite_where_in_room[room] & (1 << n)) != 0)
                 continue;
-            int s = alloc();
+            int s = type == kMiniMoldorm ? FreeWormSlot() : -1;
+            if (s < 0)
+                s = alloc();
             if (s < 0)
                 break;
             sprite_state[s] = 8;

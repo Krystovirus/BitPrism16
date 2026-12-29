@@ -225,13 +225,16 @@ internal static class Dungeon
         return r;
     }
 
+    /// <summary>A header's value by its name; one the game has none for (a hack's unused rooms: any bytes) is the first, nothing.</summary>
+    private static string NameOrFirst(string[] names, int value) => names[value < names.Length ? value : 0];
+
     private static Room ExtractRoom(Rom rom, RomLayout L, int roomIndex, Dictionary<int, List<(int, bool)>> chestInfo,
         Dictionary<int, List<Entrance>> entrances0, Dictionary<int, List<Entrance>> entrances1, HashSet<int> pits)
     {
         int p = L.RoomData + roomIndex * 3;
         int roomAddr = rom.GetByte(p) | rom.GetByte(p + 1) << 8 | rom.GetByte(p + 2) << 16;
         p = L.RoomHeaderBank | rom.GetWord(L.RoomHeaderOffs + roomIndex * 2);
-        if (p == L.RoomHeaderNone)
+        if (p == L.RoomHeaderNone || (p & 0xffff) is < 0x8000 or > 0x10000 - 14)   // (or out of its bank: a hack's unused rooms)
             p = L.RoomHeaderZeros;   // just some place with zeros
         int floor = rom.GetByte(roomAddr), layout = rom.GetByte(roomAddr + 1);
         int flags = rom.GetByte(p + 0);
@@ -244,11 +247,11 @@ internal static class Dungeon
             {
                 Floor1 = floor & 0xf, Floor2 = floor >> 4, Layout = layout >> 2, StartQuadrant = layout & 3,
                 Bg2 = Names.Bg2[flags >> 5],
-                Collision = Names.CollisionNames[flags >> 2 & 7],
+                Collision = NameOrFirst(Names.CollisionNames, flags >> 2 & 7),
                 LightsOut = flags & 1,
                 Palette = rom.GetByte(p + 1), Blockset = rom.GetByte(p + 2), Enemyblk = rom.GetByte(p + 3),
-                Effect = Names.EffectNames[rom.GetByte(p + 4)],
-                Tag0 = Names.TagNames[rom.GetByte(p + 5)], Tag1 = Names.TagNames[rom.GetByte(p + 6)],
+                Effect = NameOrFirst(Names.EffectNames, rom.GetByte(p + 4)),
+                Tag0 = NameOrFirst(Names.TagNames, rom.GetByte(p + 5)), Tag1 = NameOrFirst(Names.TagNames, rom.GetByte(p + 6)),
                 Hole0Dest = (rom.GetByte(p + 9), p7 & 3),
                 Stair0Dest = (rom.GetByte(p + 10), p7 >> 2 & 3),
                 Stair1Dest = (rom.GetByte(p + 11), p7 >> 4 & 3),

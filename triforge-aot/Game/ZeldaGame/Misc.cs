@@ -44,7 +44,8 @@ public static partial class Misc
         0x34, 0x35, 0x31, 0x33, 2, 0x32, 0x36, 0x37, 0x2c, 6, 0xc, 0x38,
     };
 
-    public static readonly ushort[] kMemoryLocationToGiveItemTo = {
+    public static ushort[] kMemoryLocationToGiveItemTo => VersionTables.Words("kMemoryLocationToGiveItemTo", kMemoryLocationToGiveItemTo_Own);
+    private static readonly ushort[] kMemoryLocationToGiveItemTo_Own = {
         0xf359, 0xf359, 0xf359, 0xf359, 0xf35a, 0xf35a, 0xf35a, 0xf345,
         0xf346, 0xf34b, 0xf342, 0xf340, 0xf341, 0xf344, 0xf35c, 0xf347,
         0xf348, 0xf349, 0xf34a, 0xf34c, 0xf34c, 0xf350, 0xf35c, 0xf36b,
@@ -135,13 +136,13 @@ public static partial class Misc
         0xa560, 0xa5a0, 0xac80, 0xed00, 0x8000, 0x8cc0, 0xbd00, 0xe380, 0xbdc0, 0xe500, 0xe500, 0xe880, 0xe8c0, 0xe8c0, 0xe800, 0xe5c0,
         0xe5c0, 0xe940, 0xe980, 0xe940, 0xe980, 0xbd40, 0x8c80, 0xa080, 0x8000, 0xa980, 0xbd00, 0xbdc0, 0xb400, 0xa880, 0xedc0,
     };
-    private static readonly ushort[] kLinkDmaSources3 = {
+    internal static readonly ushort[] kLinkDmaSources3 = {
         0x9a40, 0x9e00, 0x9d20, 0x9f20, 0x9b20, 0xbc20, 0xbc20, 0xbe20, 0xbe20, 0xbe00, 0xbe00, 0xbe00, 0xbe00, 0xa540, 0xa540, 0xa540,
         0xa540, 0xbc00, 0xbc00, 0xbc00, 0xbc00, 0xa740, 0xa740, 0xa740, 0xa740, 0xe780, 0xe780,
     };
-    private static readonly ushort[] kLinkDmaSources4 = { 0x9000, 0x9020, 0x9060, 0x91e0, 0x90a0, 0x90c0, 0x9100, 0x9140 };
-    private static readonly ushort[] kLinkDmaSources5 = { 0x9300, 0x9340, 0x9380 };
-    private static readonly ushort[] kLinkDmaSources6 = {
+    internal static readonly ushort[] kLinkDmaSources4 = { 0x9000, 0x9020, 0x9060, 0x91e0, 0x90a0, 0x90c0, 0x9100, 0x9140 };
+    internal static readonly ushort[] kLinkDmaSources5 = { 0x9300, 0x9340, 0x9380 };
+    internal static readonly ushort[] kLinkDmaSources6 = {
         0x9480, 0x94c0, 0x94e0, 0x95c0, 0x9500, 0x9520, 0x9540, 0x9480, 0x9640, 0x9680, 0x96a0, 0x9780, 0x96c0, 0x96e0, 0x9700, 0x9480,
         0x9800, 0x9840, 0x98a0, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9ac0, 0x9b00, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480,
         0x9bc0, 0x9c00, 0x9c40, 0x9c80, 0x9cc0, 0x9d00, 0x9d40, 0x9480, 0x9f40, 0x9f80, 0x9fc0, 0x9fe0, 0xa000, 0x9480, 0x9480, 0x9480,
@@ -151,7 +152,7 @@ public static partial class Misc
         0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480,
         0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480, 0x9480,
     };
-    private static readonly ushort[] kLinkDmaSources7 = { 0xe0, 0xe0, 0x60, 0x80, 0x1c0, 0xe0, 0x40, 0, 0x80, 0, 0x40, 0, 0, 0, 0, 0 };
+    internal static readonly ushort[] kLinkDmaSources7 = { 0xe0, 0xe0, 0x60, 0x80, 0x1c0, 0xe0, 0x40, 0, 0x80, 0, 0x40, 0, 0, 0, 0, 0 };
     private static readonly ushort[] kLinkDmaCtrs0 = { 14, 4, 6, 16, 6, 8 };
     private static readonly ushort[] kLinkDmaSources9 = { 0, 0x20, 0x40, 0, 0x20, 0x40, 0, 0x40, 0x80, 0, 0x40, 0x80, 0xb340, 0xb400, 0xb4c0 };
     private static readonly ushort[] kLinkDmaSources8 = { 0xa480, 0xa4c0, 0xa500, 0xa540 };
@@ -477,6 +478,7 @@ public static partial class Misc
         sprite_gfx_subset_0 = 70; sprite_gfx_subset_1 = 70;
         sprite_gfx_subset_2 = 70; sprite_gfx_subset_3 = 70;
         word_7E02CD = 0x200; virq_trigger = VersionTables.Bytes("kVirqTrigger_Game", kVirqTrigger_Game)[0];   // (a PAL version's own line)
+        if (ParallelWorlds.On) ParallelWorlds.StartClock();
         if (GameHost.Story.StartsOutdoors())
         {
             // port: a GD Editor project starts on its own map: out as the Dark World's files start (Module08 at an exit)
@@ -616,12 +618,13 @@ public static partial class Misc
         byte b333 = g_ram[0x333];
         if ((b333 & 0xf0) != 0xc0) { g_ram[0x333] = 0; return; }
         byte r8val = (byte)(RoomStore.RoomByte(dungeon_room_index, 0) ? 0x80 : 0xc0);
-        int i = (b333 & 0xf) + (dung_index_of_torches_start >> 1);
-        ushort tilemapPos = BitConverter.ToUInt16(g_ram, dung_object_tilemap_pos_offset + i * 2);
+        int torch = ObjectSlots.Torch(b333);
+        int i = torch + (dung_index_of_torches_start >> 1);
+        ushort tilemapPos = Get_dung_object_tilemap_pos(i);
         if ((tilemapPos & 0x8000) != 0) return;
         tilemapPos |= 0x8000;
-        BitConverter.TryWriteBytes(g_ram.AsSpan(dung_object_tilemap_pos_offset + i * 2), tilemapPos);
-        ushort opos = BitConverter.ToUInt16(g_ram, dung_object_pos_in_objdata_offset + i * 2);
+        Set_dung_object_tilemap_pos(i, tilemapPos);
+        ushort opos = Get_dung_object_pos_in_objdata(i);
         if (r8val == 0)
             BitConverter.TryWriteBytes(g_ram.AsSpan(dung_torch_data_offset + opos * 2), tilemapPos);
         ushort x = (ushort)(tilemapPos & 0x3fff);
@@ -639,7 +642,7 @@ public static partial class Misc
                 submodule_index = 10; subsubmodule_index = 0;
             }
         }
-        g_ram[dung_torch_timers_offset + (b333 & 0xf)] = r8val;
+        Set_dung_torch_timers(torch, r8val);
         g_ram[0x333] = 0;
     }
 
@@ -811,7 +814,7 @@ public static partial class Misc
                 sound_effect_1 = (byte)(0x15 | Link_CalculateSfxPan());
             }
         }
-        else if (j == 0x29) { if (link_item_mushroom != 2) { g_ram[memLoc] = 1; Hud.Hud_RefreshIcon(); } }
+        else if (j == 0x29) { if (link_item_mushroom != 2 || ParallelWorlds.On) { g_ram[memLoc] = 1; Hud.Hud_RefreshIcon(); } }
         else if (j == 0x24 || (item_receipt_method != 2 && (j == 0x27 || j == 0x28 || j == 0x31)))
         {
             t = j == 0x24 ? (byte)1 : j == 0x28 ? (byte)3 : j == 0x31 ? (byte)10 : (byte)1; g_ram[memLoc] += t; if (g_ram[memLoc] > 99) g_ram[memLoc] = 99; Hud.Hud_RefreshIcon();
@@ -819,7 +822,7 @@ public static partial class Misc
                 Set_link_keys_earned_per_dungeon(0, link_num_keys);   // port: a universal key found outside the dungeons kept
         }
         else if (j == 0x17) { g_ram[memLoc] = (byte)((g_ram[memLoc] + 1) & 3); sound_effect_2 = (byte)(0x2d | Link_CalculateSfxPan()); }
-        else if (j == 1) { Overworld.SetSongList(); }
+        else if (j == ParallelWorlds.MasterSword) { Overworld.SetSongList(); }
         else { ItemReceipt_GiveBottledItem((byte)j); }
 
         byte gfx = kReceiveItemGfx[j];
@@ -832,7 +835,7 @@ public static partial class Misc
         ancilla_arr1[ancilla] = 0;
         // port: GameFaults.CeremonyFollowsSword: the light, the music and the woods' mist are the pedestal's, whatever it gives
         bool ceremony = GameFaults.Corrected(GameFaults.CeremonyFollowsSword)
-            ? player_is_indoors == 0 && (byte)overworld_screen_index == 0x80 && (byte)overlay_index == 0x97 : j == 1;
+            ? player_is_indoors == 0 && (byte)overworld_screen_index == 0x80 && (byte)overlay_index == 0x97 : j == ParallelWorlds.MasterSword;
         if (ceremony && item_receipt_method != 2)
         {
             ancilla_timer[ancilla] = 160; submodule_index = 43;
@@ -854,7 +857,7 @@ public static partial class Misc
         }
         else
         {
-            if (ancilla_step[ancilla] == 0 && j == 1) sound_effect_1 = (byte)(Link_CalculateSfxPan() | 0x2c);
+            if (ancilla_step[ancilla] == 0 && j == ParallelWorlds.MasterSword) sound_effect_1 = (byte)(Link_CalculateSfxPan() | 0x2c);
             else if (prize) music_control = (byte)(Link_CalculateSfxPan() | 0x13);
             else if (j != 0x3e && j != 0x17) sound_effect_2 = (byte)(Link_CalculateSfxPan() | 0xf);
             int method = item_receipt_method == 3 ? 0 : item_receipt_method;

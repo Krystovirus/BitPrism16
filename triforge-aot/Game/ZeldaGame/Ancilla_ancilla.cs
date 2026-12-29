@@ -345,7 +345,10 @@ public static partial class Ancilla
                 {
                     // port: a mod's big room: the torch's own part becomes the current room
                     if (DungBigRoom.FocusOnAttr(Ancilla_GetX(k), Ancilla_GetY(k), byte_7E0333, ancilla_floor[k] != 0 ? 0x1000 : 0))
+                    {
+                        ObjectSlots.AimAtTorch(Ancilla_GetX(k), Ancilla_GetY(k), byte_7E0333, ancilla_floor[k] != 0 ? 0x1000 : 0);
                         Misc.Dungeon_LightTorch();
+                    }
                     else
                         byte_7E0333 = 0;
                 }
@@ -992,7 +995,8 @@ public static partial class Ancilla
         ushort y = (ushort)(info.y + kBoomerang_Draw_XY[j * 2 + 0]);
         if (ancilla_aux_timer[k] == 0)
         {
-            int i = kBoomerang_Draw_OamIdx[sort_sprites_setting];
+            int i = kBoomerang_Draw_OamIdx[PlayerOam.SpriteSort];
+            if (LeftHanded.Shows(9)) i = PlayerOam.BehindLinkOamPos;   // port: in his far hand
             oam_ext_cur_ptr = (ushort)((i >> 2) + 0xa20);
             oam_cur_ptr = (ushort)(i + 0x800);
         }
@@ -1714,7 +1718,7 @@ public static partial class Ancilla
         link_auxiliary_state = 1;
         countdown_for_blink = 58;
         if ((dung_savegame_state_bits & 0x8000) == 0)
-            link_give_damage = kBomb_Dmg_ToLink[link_armor];
+            link_give_damage = ParallelWorlds.On ? (byte)0 : kBomb_Dmg_ToLink[link_armor];   // (08:990C) a bomb only throws Link
     }
 
     private static readonly byte[] kAncilla_Liftable_Delay = { 16, 8, 9 };
@@ -2822,10 +2826,13 @@ public static partial class Ancilla
         }
     }
 
-    private static readonly ushort[] kEntranceTrigger_BaseY = { 0xd40, 0x210, 0xcfc, 0x100 };
-    private static readonly ushort[] kEntranceTrigger_BaseX = { 0xd80, 0xe68, 0x130, 0xf10 };
+    private static ushort[] kEntranceTrigger_BaseY => VersionTables.Words("kEntranceTrigger_BaseY", kEntranceTrigger_BaseY_Own);
+    private static readonly ushort[] kEntranceTrigger_BaseY_Own = { 0xd40, 0x210, 0xcfc, 0x100 };
+    private static ushort[] kEntranceTrigger_BaseX => VersionTables.Words("kEntranceTrigger_BaseX", kEntranceTrigger_BaseX_Own);
+    private static readonly ushort[] kEntranceTrigger_BaseX_Own = { 0xd80, 0xe68, 0x130, 0xf10 };
     private static readonly byte[] kEntranceTrigger_SizeY = { 11, 32, 16, 12 };
-    private static readonly byte[] kEntranceTrigger_SizeX = { 16, 16, 16, 16 };
+    private static byte[] kEntranceTrigger_SizeX => VersionTables.LowBytes("kEntranceTrigger_SizeX", kEntranceTrigger_SizeX_Own);
+    private static readonly byte[] kEntranceTrigger_SizeX_Own = { 16, 16, 16, 16 };
 
     public static bool Ancilla_CheckForEntranceTrigger(int what)  // 88f844
     {
@@ -4510,7 +4517,7 @@ public static partial class Ancilla
                        (byte)(kTravelBird_Draw_Flags[0] | 0x30 | kTravelBirdIntro_Tab0[ancilla_dir[k] & 1]), 2);
         oam += 4;
         AncillaDraw_Shadow(oam, 1, info.x, info.y + 48, 0x30);
-        if (!Sign16(info.x) && info.x >= 248)
+        if ((short)info.x + FarObjects.Off.X >= 248)   // port: the view may stand by the bird
         {
             ancilla_type[k] = 0;
             submodule_index = 0;
@@ -5303,7 +5310,8 @@ public static partial class Ancilla
             j++;
         } while ((++r8 & 3) != 0);
 
-        if (SomarianBlock_CheckEmpty(oam_org))
+        if (SomarianBlock_CheckEmpty(oam_org)
+            && !ViewReach.ShowsPastTheC((short)pt.x, (short)pt.y, 8))   // port: gone once off the visible view
         {
             dung_flag_somaria_block_switch = 0;
             ancilla_type[k] = 0;

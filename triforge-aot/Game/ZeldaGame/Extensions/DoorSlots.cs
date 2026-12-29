@@ -72,6 +72,7 @@ public static class DoorSlots
         w.Write(NextTwin);
         w.Write(s_attrSlot.Count);
         foreach (var (k, v) in s_attrSlot) { w.Write(k); w.Write(v); }
+        ObjectSlots.Write(w);
         return o.ToArray();
     }
 
@@ -80,6 +81,7 @@ public static class DoorSlots
         Clear();
         Array.Fill(Twin, -1);
         NextTwin = 0;
+        ObjectSlots.Clear();
         if (a == null || a.Length == 0) return;
         var r = new BinaryReader(new MemoryStream(a));
         for (int i = 16; i < Max; i++) { s_typeAndSlot[i] = r.ReadUInt16(); s_tilemap[i] = r.ReadUInt16(); s_direction[i] = r.ReadUInt16(); }
@@ -87,5 +89,7 @@ public static class DoorSlots
         for (int i = 0; i < Max; i++) Twin[i] = r.ReadSByte();
         NextTwin = r.ReadInt32();
         for (int n = r.ReadInt32(); n > 0; n--) s_attrSlot[r.ReadInt32()] = r.ReadInt32();
+        if (r.BaseStream.Position < r.BaseStream.Length)   // (a state of 1.0.6 and before has none)
+            ObjectSlots.Read(r);
     }
 }

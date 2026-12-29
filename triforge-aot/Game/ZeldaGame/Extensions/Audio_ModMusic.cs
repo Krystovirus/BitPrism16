@@ -257,7 +257,7 @@ public static partial class Audio
             {
                 case ".ogg":
                 case ".mp3":
-                    throw new NotSupportedException("External OGG/MP3 mod tracks are disabled in BitPrism headless AOT core");
+                    throw new NotSupportedException("Ogg/MP3 mod audio disabled in headless BitPrism AOT build");
                 case ".wav":
                     (data, channels, srcRate) = ReadWav(path);
                     break;

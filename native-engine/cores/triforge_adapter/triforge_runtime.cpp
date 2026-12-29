@@ -171,7 +171,7 @@ public:
         return bitprism::RuntimeInfo{
             "native_triforge",
             "Triforge Trilogy NativeAOT (ALttP / Zelda 1 / Zelda 2)",
-            "1.1.0-aot-prism",
+            "1.10.1-aot-prism",
             bitprism::RuntimeType::NativePort,
             bitprism::CAP_WIDESCREEN |
             bitprism::CAP_HD_PACKS |

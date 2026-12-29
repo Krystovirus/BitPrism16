@@ -228,6 +228,8 @@ public static partial class LoadGfx
         return 0x600;
     }
 
+    private const int kBgSheets = 115;   // the sprites' sheets follow the backgrounds' (00:CF80)
+
     public static int Decomp_bg(byte[] dst, int dstOfs, int gfx)
     {
         if (GameHost.World.BackgroundSheet(gfx) is { } own)
@@ -235,6 +237,8 @@ public static partial class LoadGfx
             Array.Copy(own, 0, dst, dstOfs, own.Length);   // port: a mod's sheet in place of the game's
             return own.Length;
         }
+        if (gfx >= kBgSheets)
+            return Decomp_spr(dst, dstOfs, gfx - kBgSheets);   // (one list in the ROM: Parallel Worlds' title, its sheet 160)
         MemBlk blk = Assets.kBgGfx(gfx);
         if (GameCode.Has(CodeDifference.DecompressorPointerKept))
             KeepDecompressorPointer(gfx);
@@ -599,6 +603,11 @@ public static partial class LoadGfx
         if (darkening_or_lightening_screen == 0)
         {
             if (++palette_filter_countdown != mosaic_target_level) return;
+            if (ParallelWorlds.On && dungeon_room_index == 0x0b)   // 07:FD34: that room's own tiles, once it is dark
+            {
+                main_tile_theme_index = 0x0d;
+                InitializeTilesets();
+            }
         }
         else
         {
@@ -819,6 +828,13 @@ public static partial class LoadGfx
     public static void Palette_Load_OWBG2()
     {
         Palette_LoadMultiple(Assets.kPalette_OverworldBgAux12_idx, overworld_palette_aux2_bp5to7_hi * 21, 0xB2, 6, 2);
+        if (ParallelWorlds.On && main_module_index == 0x1a && submodule_index == 0x20 && overworld_palette_aux2_bp5to7_hi == 3)
+        {
+            // 1B:EF21, B7C0: one scene of the credits has colours of its own
+            var own = VersionTables.Words("kPw_CreditsPalette", new ushort[21]);
+            for (int i = 0; i < 21; i++)
+                aux_palette_buffer[(0xB2 + i / 7 * 32 + overworld_palette_aux_or_main >> 1) + i % 7] = own[i];
+        }
     }
 
     public static void Palette_Load_Sp0L()
@@ -836,9 +852,7 @@ public static partial class LoadGfx
     // only with an entrance), shown at once (aux and main buffers)
     internal static void ReloadSpriteAuxPalettes()
     {
-        Palette_Load_Sp0L();
-        Palette_Load_Sp5L();
-        Palette_Load_Sp6L();
+        LoadSpriteAuxPalettes();
         foreach (int dst in new[] { palette_swap_flag != 0 ? kPal_sp7l : kPal_sp0l, kPal_sp5l, kPal_sp6l })
         {
             int at = (dst + overworld_palette_aux_or_main) >> 1;
@@ -846,6 +860,14 @@ public static partial class LoadGfx
                 main_palette_buffer[at + i] = aux_palette_buffer[at + i];
         }
         flag_update_cgram_in_nmi++;
+    }
+
+    /// <summary>Port: the three of them into the wanted colors alone.</summary>
+    internal static void LoadSpriteAuxPalettes()
+    {
+        Palette_Load_Sp0L();
+        Palette_Load_Sp5L();
+        Palette_Load_Sp6L();
     }
 
     public static void Palette_Load_Sp5L()
@@ -899,7 +921,7 @@ public static partial class LoadGfx
 
     public static void Palette_UpdateGlovesColor()
     {
-        if (link_item_gloves != 0)
+        if (link_item_gloves != 0 && !ParallelWorlds.On)   // (1B:EE24)
             main_palette_buffer[0xfd] = aux_palette_buffer[0xfd] = kGlovesColor[link_item_gloves - 1];
         flag_update_cgram_in_nmi++;
     }
@@ -1221,6 +1243,13 @@ public static partial class LoadGfx
             Decomp_bg(g_ram, 0x7200, aux_bg_subset_3);
         }
         Gfx_LoadSpritesInner(0x7800);
+    }
+
+    /// <summary>Port: the sheets of sprite_graphics_index's set, as the video memory takes them, at 0x10000 of the memory (<see cref="RoomPictures"/>).</summary>
+    internal static void LoadSpriteSheets()
+    {
+        Gfx_LoadSpritesInner(0x7800);
+        LoadNewSpriteGFXSet();
     }
 
     private static void Gfx_LoadSpritesInner(int dstRamOfs)
@@ -1568,7 +1597,8 @@ public static partial class LoadGfx
 
         // (a PAL version's own steps and goals: VersionTables, as words)
         spotlight_var1 = (byte)(spotlight_var1 + (short)VersionTables.Words("kSpotlight_delta_size", kSpotlight_delta_size_Words)[spotlight_var2 >> 1]);
-        if (spotlight_var1 != (byte)VersionTables.Words("kSpotlight_goal", kSpotlight_goal_Words)[spotlight_var2 >> 1]) return;
+        if (!(ZeldaRtl.RegionLoading && main_module_index == 16 && submodule_index == 1)   // port: a border of a project's world crossed on foot: no circle opens
+            && spotlight_var1 != (byte)VersionTables.Words("kSpotlight_goal", kSpotlight_goal_Words)[spotlight_var2 >> 1]) return;
 
         if (spotlight_var2 == 0) INIDISP_copy = 0x80;
         else IrisSpotlight_ResetTable();
@@ -1603,6 +1633,7 @@ public static partial class LoadGfx
     public static ushort IrisSpotlight_CalculateCircleValue(byte a)
     {
         byte t = (byte)(snes_divide((ushort)(a << 8), (byte)spotlight_var1) >> 1);
+        if (t >= kConfigureSpotlightTable_Helper_Tab.Length) return 0xff;   // port: Link far out of the screen (the C reads past its table)
         byte r10 = kConfigureSpotlightTable_Helper_Tab[t];
         ushort p = (ushort)(2 * (byte)(r10 * (byte)spotlight_var1 >> 8));
         if (r10 == 0) return 0xff;
@@ -1895,7 +1926,7 @@ public static partial class LoadGfx
         {
             if (m != 0xf2)
                 m = 0xf1;
-            else if (music_unk1 == 12)
+            else if (music_unk1 == 12 && !ParallelWorlds.On)   // (02:9A00)
                 m = 7;
             music_control = m;
         }

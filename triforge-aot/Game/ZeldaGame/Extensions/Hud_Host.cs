@@ -16,7 +16,7 @@ public static partial class Hud
     /// <summary>The menu's picture of a Y item (HUD item 1-20) at any level, owned or not (kHudItemBoxGfxPtrs).</summary>
     internal static ushort[] IconTiles(int hudItem, int level)
     {
-        var t = kHudItemBoxGfxPtrs[hudItem - 1];
+        var t = PwMenu ? PwIconsOf(hudItem - 1) : kHudItemBoxGfxPtrs[hudItem - 1];
         return Tiles(t[System.Math.Clamp(level, 0, t.Length - 1)]);
     }
 
@@ -36,7 +36,7 @@ public static partial class Hud
         get => new int[] { hud_cur_item_x, hud_cur_item_l, hud_cur_item_r };
         set
         {
-            byte Owned(int i) => i < value.Length && value[i] is > 0 and <= kHudItemCount && Hud_DoWeHaveThisItem((byte)value[i]) ? (byte)value[i] : (byte)0;
+            byte Owned(int i) => i < value.Length && value[i] > 0 && value[i] <= kHudItemCount && Hud_DoWeHaveThisItem((byte)value[i]) ? (byte)value[i] : (byte)0;
             hud_cur_item_x = Owned(0);
             hud_cur_item_l = Owned(1);
             hud_cur_item_r = Owned(2);
@@ -72,7 +72,7 @@ public static partial class Hud
     /// <summary>The menu's picture of a bottle holding <paramref name="content"/> (link_bottle_info's values).</summary>
     internal static ushort[] BottleTiles(int content)
     {
-        var t = kHudItemBoxGfxPtrs[kHudItem_BottleOld - 1];
+        var t = PwMenu ? PwIconsOf(kHudItem_BottleOld - 1) : kHudItemBoxGfxPtrs[kHudItem_BottleOld - 1];
         return Tiles(t[System.Math.Clamp(content, 0, t.Length - 1)]);
     }
 
@@ -99,6 +99,8 @@ public static partial class Hud
     /// <summary>The menu's picture of a piece of equipment: 0 sword, 1 shield, 2 armor, 3 gloves, 4 boots, 5 flippers, 6 moon pearl.</summary>
     internal static ushort[] EquipmentTiles(int kind, int level)
     {
+        if (PwMenu)
+            return PwEquipmentTiles(kind, level);
         var t = kind switch
         {
             0 => kHudItemSword, 1 => kHudItemShield, 2 => kHudItemArmor, 3 => kHudItemGloves,
@@ -109,19 +111,21 @@ public static partial class Hud
 
     /// <summary>The menu's picture of pendant 0-2 (link_which_pendants' bit), owned or its empty place (2 x 2 tiles).</summary>
     internal static ushort[] PendantTiles(int pendant, bool owned) =>
+        PwMenu ? Tiles(PwIcon(kPwPendantPlaces[pendant].Icon, owned ? 1 : 0)) :
         Tiles((pendant == 0 ? kHudPendants0 : pendant == 1 ? kHudPendants1 : kHudPendants2)[owned ? 1 : 0]);
 
     /// <summary>The menu's picture of a crystal, owned or its empty place (2 x 1 tiles, Hud_DrawProgressIcons_Crystals).</summary>
     // The HUD's counters' icons (kHudInventoryBg): rupee and key 8 x 8, bomb and arrow 16 x 8 (silver: 0x2486-7).
-    internal static ushort[] RupeeTiles => new ushort[] { 0x3ca8 };
-    internal static ushort[] BombTiles => new ushort[] { 0x2c88, 0x2c89 };
-    internal static ushort[] ArrowTiles(bool silver) => silver ? new ushort[] { 0x2486, 0x2487 } : new ushort[] { 0x20a7, 0x20a9 };
-    internal static ushort[] KeyTiles => new ushort[] { 0x2871 };
+    internal static ushort[] RupeeTiles => PwStatus ? new ushort[] { 0x3c16, 0x3ca8 } : new ushort[] { 0x3ca8 };   // (Parallel Worlds: 8 x 16, so its key)
+    internal static ushort[] BombTiles => PwStatus ? IconTiles(kHudItem_Bombs, 1) : new ushort[] { 0x2c88, 0x2c89 };   // (Parallel Worlds has none by its counters: the item's, 16 x 16; so the arrow)
+    internal static ushort[] ArrowTiles(bool silver) => PwStatus ? IconTiles(1, silver ? 4 : 2) : silver ? new ushort[] { 0x2486, 0x2487 } : new ushort[] { 0x20a7, 0x20a9 };
+    internal static ushort[] KeyTiles => PwStatus ? new ushort[] { 0x2815, 0x2871 } : new ushort[] { 0x2871 };
 
     // The item menu's heart (kHudItemHeartPieces), with 0-3 pieces of it.
-    internal static ushort[] HeartPieceTiles(int pieces) => Tiles(kHudItemHeartPieces[System.Math.Clamp(pieces, 0, 3)]);
+    internal static ushort[] HeartPieceTiles(int pieces) => PwMenu ? Tiles(PwIcon(kPwIconHeart, System.Math.Clamp(pieces, 0, 3))) : Tiles(kHudItemHeartPieces[System.Math.Clamp(pieces, 0, 3)]);
 
-    internal static ushort[] CrystalTiles(bool owned) => owned ? new ushort[] { 0x2D44, 0x2D45 } : new ushort[] { 0x3146, 0x3147 };
+    internal static ushort[] CrystalTiles(bool owned) => owned ? new ushort[] { 0x2D44, 0x2D45 }
+        : PwMenu ? new ushort[] { 0x3144, 0x3145 } : new ushort[] { 0x3146, 0x3147 };   // (Parallel Worlds has a word there: its crystal, grey)
 
     /// <summary>
     /// Puts a Y item (HUD item 1-20; the bottle with <paramref name="bottle"/> 1-4) on Y as the menu does when it closes
@@ -132,6 +136,8 @@ public static partial class Hud
         hud_cur_item = (byte)hudItem;
         if (hudItem == kHudItem_BottleOld && kNewStyleInventory == 0 && bottle >= 1)
             link_item_bottle_index = (byte)bottle;
+        if (PwMenu)
+            g_ram[kPwBottleEquipped] = (byte)(hudItem == kHudItem_BottleOld && bottle >= 1 ? 1 : 0);
         Hud_UpdateEquippedItem();
         if (current_item_y != 5 && current_item_y != 6)
         {

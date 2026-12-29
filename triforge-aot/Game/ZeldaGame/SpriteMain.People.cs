@@ -261,9 +261,9 @@ public static partial class SpriteMain
                 }
                 else if (j == 78)
                 {
-                    if (choice_in_multiselect_box == 0 && link_rupees_goal >= 500)
+                    if (choice_in_multiselect_box == 0 && link_rupees_goal >= (ParallelWorlds.On ? 50 : 500))   // (05:9A9A)
                     {
-                        link_rupees_goal -= 500;
+                        link_rupees_goal -= (ushort)(ParallelWorlds.On ? 50 : 500);
                         dialogue_message_index = 0x144;
                         Sprite_ShowMessageMinimal();
                         sprite_E[k] = 1;
@@ -663,6 +663,10 @@ public static partial class SpriteMain
         sprite_head_dir[k] = 0;
         Sprite.Sprite_BehaveAsBarrier(k);
         sprite_graphics[k] = (byte)(frame_counter >> 3 & 1);
+        if (ParallelWorlds.On) {   // (0D:CC10)
+            Sprite.Sprite_ShowMessageOnContact(k, 0xac);
+            return;
+        }
         if ((GameFaults.Corrected(GameFaults.RaceSharesItsFlag) ? RaceLeft : flag_overworld_area_did_change) != 0) {
             Sprite.Sprite_ShowMessageOnContact(k, 0xd0);
             return;
@@ -736,7 +740,9 @@ public static partial class SpriteMain
             return;
         Sprite.Sprite_TrackBodyToHead(k);
         sprite_head_dir[k] = (byte)(Sprite.Sprite_DirectionToFaceLink(k) ^ 3);
-        if ((dungeon_room_index & 1) == 0) {
+        if (ParallelWorlds.On) {   // (05:E026)
+            Sprite.Sprite_ShowSolicitedMessage(k, (ushort)(sprite_x_hi[k] == 6 ? 0xbd : 0x131));
+        } else if ((dungeon_room_index & 1) == 0) {
             Sprite.Sprite_ShowSolicitedMessage(k, 0x131);
         } else if ((dung_door_opened & 0xff00) == 0) {
             Sprite.Sprite_ShowSolicitedMessage(k, 0x12f);
@@ -807,7 +813,7 @@ public static partial class SpriteMain
         if (Sprite.Sprite_ReturnIfInactive(k))
             return;
         Sprite.Sprite_BehaveAsBarrier(k);
-        Sprite.Sprite_ShowSolicitedMessage(k, (ushort)(link_item_flippers != 0 ? 0x183 : 0x182));
+        Sprite.Sprite_ShowSolicitedMessage(k, (ushort)((ParallelWorlds.On ? player_is_indoors : link_item_flippers) != 0 ? 0x183 : 0x182));
     }
 
     internal static readonly Sprite.DrawMultipleData[] kInnKeeper_Dmd = {
@@ -842,12 +848,13 @@ public static partial class SpriteMain
             return;
         switch (sprite_ai_state[k]) {
         case 0:  // main
-            if (link_item_mushroom == 0) {
+            byte mushroom = ParallelWorlds.On && g_ram[0xF349] != 0 ? (byte)0 : link_item_mushroom;   // (05:E462)
+            if (mushroom == 0) {
                 if ((Get_save_dung_info(0x109) & 0x80) != 0)
                     Sprite.Sprite_ShowSolicitedMessage(k, 0x4b);
                 else
                     Sprite.Sprite_ShowSolicitedMessage(k, 0x4a);
-            } else if (link_item_mushroom == 1) {
+            } else if (mushroom == 1) {
                 if ((joypad1H_last & 0x40) == 0) {
                     Sprite.Sprite_ShowSolicitedMessage(k, 0x4c);
                 } else if (Sprite.Sprite_CheckDamageToLink_same_layer(k) && hud_cur_item == 5 /* kHudItem_Mushroom */) {
@@ -938,7 +945,7 @@ public static partial class SpriteMain
             if (player_is_indoors != 0) {
                 Sprite.Sprite_TrackBodyToHead(k);
                 sprite_head_dir[k] = (byte)(Sprite.Sprite_DirectionToFaceLink(k) ^ 3);
-                Sprite.Sprite_ShowSolicitedMessage(k, 0xad);
+                Sprite.Sprite_ShowSolicitedMessage(k, (ushort)(!ParallelWorlds.On ? 0xad : sprite_type[k] == 0x3d ? 0x28 : 0x2f));   // (05:E772)
                 return;
             }
             if (sprite_ai_state[k] == 0 && Sprite.Sprite_CheckDamageToLink_same_layer(k)) {
@@ -1107,7 +1114,7 @@ public static partial class SpriteMain
             }
             break;
         case 3:  // caught
-            Sprite.Sprite_ShowMessageUnconditional(0xa6);
+            Sprite.Sprite_ShowMessageUnconditional((ushort)(ParallelWorlds.On ? 0xaa : 0xa6));   // (05:E999)
             if (link_player_handler_state >= Player.kPlayerState_RecoilWall)  // wtf
                 sprite_D[k] = link_player_handler_state;
             sprite_ai_state[k] = sprite_C[k];
@@ -1348,6 +1355,7 @@ public static partial class SpriteMain
                 break;
             case 2: // TheWizardIsBadMkay
                 sprite_ai_state[k]++;
+                ParallelWorlds.ZeldaTellsTheHour();
                 Sprite.Sprite_ShowMessageUnconditional(0x25);
                 break;
             case 3: // WaitUntilPlayerPaysAttention
@@ -1899,7 +1907,7 @@ public static partial class SpriteMain
             case 0: DarkWorldHintNPC_Idle(k); break;
             case 1:
                 if (choice_in_multiselect_box == 0 && DarkWorldHintNPC_HandlePayment()) {
-                    Sprite.Sprite_ShowMessageUnconditional(0x103);
+                    Sprite.Sprite_ShowMessageUnconditional(ParallelWorlds.On ? ParallelWorlds.FortuneMessage : (ushort)0x103);
                     sprite_ai_state[k] = 2;
                 } else {
                     Sprite.Sprite_ShowMessageUnconditional(0x100);
@@ -3230,7 +3238,7 @@ public static partial class SpriteMain
                 Misc.SpriteSfx_QueueSfx3WithPan(k, 0x12);
             }
         }
-        bool flag = (link_has_crystals & 5) == 5 && ((sram_progress_indicator_3 & 32) != 0 || GameFaults.Corrected(GameFaults.BigBombNeedsSmiths));
+        bool flag = ParallelWorlds.On ? link_has_crystals != 0 : (link_has_crystals & 5) == 5 && ((sram_progress_indicator_3 & 32) != 0 || GameFaults.Corrected(GameFaults.BigBombNeedsSmiths));
         Sprite.Sprite_ShowSolicitedMessage(k, (ushort)(flag ? 0x118 : 0x117));
         Sprite.Sprite_BehaveAsBarrier(k);
     }
@@ -4294,16 +4302,34 @@ public static partial class SpriteMain
         new( 4,  8, 0x0ff4, 0),
         new( 4, 11, 0x0338, 0),
     };
+    // 1E:F423: one ware has other colours in Parallel Worlds
+    static DrawMultipleData[] s_shopWaresPw;
+    static DrawMultipleData[] ShopWares
+    {
+        get
+        {
+            if (!ParallelWorlds.On)
+                return kShopKeeper_ItemWithPrice_Dmd;
+            if (s_shopWaresPw == null)
+            {
+                var own = (DrawMultipleData[])kShopKeeper_ItemWithPrice_Dmd.Clone();
+                own[13] = new(0, 0, 0x0acc, 2);
+                s_shopWaresPw = own;
+            }
+            return s_shopWaresPw;
+        }
+    }
+
     static void SpriteDraw_ShopItem(int k)  // 9ef4ce
     {
         int ware = sprite_subtype2[k], price = WarePrice(ware);
         if (price == kWarePrices[ware - 7])
         {
-            Sprite_DrawMultiplePlayerDeferred(k, kShopKeeper_ItemWithPrice_Dmd, (ware - 7) * 5, 5);
+            Sprite_DrawMultiplePlayerDeferred(k, ShopWares, (ware - 7) * 5, 5);
             return;
         }
         // port: a price of the game data's own (the editor's database): the ware without its digits, the price drawn by the host
-        var pictures = s_wareWithoutPrice[ware - 7] ??= System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(System.Linq.Enumerable.Take(System.Linq.Enumerable.Skip(kShopKeeper_ItemWithPrice_Dmd, (ware - 7) * 5), 5), d => !(d.y == 16 && d.ext == 0)));
+        var pictures = s_wareWithoutPrice[ware - 7] ??= System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(System.Linq.Enumerable.Take(System.Linq.Enumerable.Skip(ShopWares, (ware - 7) * 5), 5), d => !(d.y == 16 && d.ext == 0)));
         Sprite_DrawMultiplePlayerDeferred(k, pictures, 0, pictures.Length);
         GameHost.Menus.DrawWarePrice(Sprite.Sprite_GetX(k) - BG2HOFS_copy2, Sprite.Sprite_GetY(k) - BG2VOFS_copy2, price);
     }
@@ -4394,7 +4420,9 @@ public static partial class SpriteMain
         if (GetRandomNumber() == 0)
             sprite_delay_main[k] = 32;
         sprite_graphics[k] = (byte)(sprite_delay_main[k] != 0 ? 1 : 0);
-        if ((Sprite.Sprite_ShowSolicitedMessage(k, 0x175) & 0x100) != 0)
+        if (ParallelWorlds.On)
+            sprite_graphics[k] = 0;   // (1E:F61F)
+        if ((Sprite.Sprite_ShowSolicitedMessage(k, (ushort)(ParallelWorlds.On && player_is_indoors == 0 ? 0xae : 0x175)) & 0x100) != 0)
             sprite_graphics[k] = 0;
     }
 
@@ -4524,6 +4552,10 @@ public static partial class SpriteMain
             return;
         Sprite_TrackBodyToHead(k);
         sprite_head_dir[k] = (byte)(Sprite_DirectionToFaceLink(k) ^ 3);
+        if (ParallelWorlds.On) {   // (0D:CB83)
+            Sprite_ShowMessageOnContact(k, 0xad);
+            return;
+        }
         switch (sprite_ai_state[k]) {
         case 0:  // startup
             if (sprite_x_lo[k] < (byte)link_x_coord) {

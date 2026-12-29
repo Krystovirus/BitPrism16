@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 
 namespace Triforge.ZeldaGame;
@@ -20,6 +21,11 @@ public static partial class JapaneseMessages
     /// <summary>The game's data holds the Japanese text.</summary>
     public static bool InUse => (ZeldaRtl.Env.dialogue_flags & 4) != 0;
 
+    /// <summary>The Chinese own-text format shares the Japanese engine and adds the European-code flag.</summary>
+    internal static bool Chinese => ZeldaRtl.Env is { } env && IsChineseFlags(env.dialogue_flags);
+
+    internal static bool IsChineseFlags(byte flags) => (flags & 0x0c) == 0x0c;
+
     // the commands by their number - 0x67 (the USA's names: TextLanguages' CommandNames)
     private static readonly string[] kCommands = {
         "NextPic", "Choose", "Item", "Name", "Window", "Number", "Position", "ScrollSpd", "Selchg", "Unused_Crash",
@@ -30,6 +36,8 @@ public static partial class JapaneseMessages
     private static bool HasParameter(int xx) => xx is >= 0x6b and <= 0x6e or >= 0x77 and <= 0x7a;
 
     private static byte[] s_bank;
+    private static byte[] s_source;
+    private static int s_sourceOffset;
     private static int[] s_starts;
     private static Dictionary<string, int> s_codes;
 
@@ -56,37 +64,63 @@ public static partial class JapaneseMessages
         return s_bank.AsSpan(s_starts[own], s_starts[own + 1] - s_starts[own]).ToArray();
     }
 
+    /// <summary>The byte offset of an own-text message in its compiled message bank, or -1 if it is absent.</summary>
+    internal static int MessageStart(int message)
+    {
+        Index();
+        return message >= 0 && message < s_starts.Length - 1 ? s_starts[message] : -1;
+    }
+
     // where each message starts in the bank (as the game's CreateMessagePointers walks it)
     private static void Index()
     {
         MemBlk m = TypeHelpers.FindIndexInMemblk(ZeldaRtl.Env.dialogue_blk, 0);
-        if (s_bank != null && s_bank.Length == m.size)
+        if (s_bank != null && ReferenceEquals(s_source, m.ptr) && s_sourceOffset == m.offset && s_bank.Length == m.size)
             return;
+        s_source = m.ptr;
+        s_sourceOffset = m.offset;
         s_bank = m.ptr.AsSpan(m.offset, m.size).ToArray();
+        s_starts = BuildMessageStarts(s_bank, Chinese);
+    }
+
+    internal static int[] BuildMessageStarts(byte[] bank, bool chinese)
+    {
         var starts = new List<int> { 0 };
-        for (int i = 0; i < s_bank.Length;)
+        for (int i = 0; i < bank.Length;)
         {
-            int b = s_bank[i++];
+            int b = bank[i++];
             if (b == 0xfb)
                 starts.Add(i);
             else if (b is 0xfc or 0xfd)
                 i++;
-            else if (b == 0xfe && i < s_bank.Length)
-                i += HasParameter(s_bank[i]) ? 2 : 1;
+            else if (chinese && b is >= 0x80 and < 0xd0)
+                i++;
+            else if (b == 0xfe && i < bank.Length)
+                i += HasParameter(bank[i]) ? 2 : 1;
+            if (i > bank.Length)
+                throw new InvalidDataException("A message command or Chinese glyph is truncated.");
         }
-        s_starts = starts.ToArray();
+        return starts.ToArray();
     }
 
     /// <summary>A message as text (the notation above), by its USA number; null when the version has none.</summary>
     public static string Read(int message) => Bytes(message) is { } b ? Decode(b) : null;
 
     /// <summary>Bytes of a message as text.</summary>
-    public static string Decode(byte[] p)
+    public static string Decode(byte[] p) => Decode(p, Chinese);
+
+    internal static string Decode(byte[] p, bool chinese)
     {
         var sb = new StringBuilder();
         for (int i = 0; i < p.Length;)
         {
             int b = p[i++];
+            if (chinese && b is >= 0x80 and < 0xd0)
+            {
+                int code = DecodeChineseGlyphCode(b, At(p, i++));
+                sb.Append("[#").Append(code.ToString("X4", CultureInfo.InvariantCulture)).Append(']');
+                continue;
+            }
             switch (b)
             {
                 case 0xfb: return sb.ToString();
@@ -112,6 +146,9 @@ public static partial class JapaneseMessages
     }
 
     private static int At(byte[] p, int i) => i < p.Length ? p[i] : 0;
+
+    internal static int DecodeChineseGlyphCode(int first, int second) =>
+        first is >= 0x80 and < 0xd0 ? ((first - 0x7e) << 8) | second : -1;
 
     // a glyph as text: its name, or [#hh] when it has none or an earlier glyph has the same
     private static string Character(int code)
@@ -146,11 +183,13 @@ public static partial class JapaneseMessages
     /// A text written for any version of the game (a mod's, in Latin letters) in the Japanese font's characters:
     /// the font has A-Z but only a-q, so a text with a lowercase letter the font lacks is written in capitals; accents
     /// are taken away (é: e), the marks the font lacks become its nearest ones (. 。, - －, ~ 〜, ... ⋯, ( 『, ) 』,
-    /// " '), any other character a space. [commands] stay as they are; a text the font can write is unchanged.
+    /// " ', > ▶), any other character a space. The answers of a question are put where this version's own are
+    /// (<see cref="Answers"/>). [commands] stay as they are; a text the font can write is unchanged.
     /// </summary>
     public static string ToFont(string text)
     {
         Codes();
+        text = Answers(text);
         bool capitals = false;
         foreach (char ch in Strip(text))
             if (ch is >= 'a' and <= 'z' && !s_codes.ContainsKey(ch.ToString()))
@@ -177,11 +216,38 @@ public static partial class JapaneseMessages
             c = c switch
             {
                 "." => "。", "-" => "－", "~" => "〜", "…" => "⋯", "(" => "『", ")" => "』", "\"" => "'", "’" => "'",
-                ";" => ",", ":" => ",", "\n" or "\r" => el, _ => c,
+                ";" => ",", ":" => ",", ">" => "▶", "\n" or "\r" => el, _ => c,
             };
             sb.Append(s_codes.ContainsKey(c) || c is "\n" or "\r" ? c : " ");
         }
         return sb.ToString();
+    }
+
+    // The answers of a question written for another version, its arrow ">" as wide as two spaces and a space after it: here the
+    // arrow is as wide as a letter, the answers start right after it, and it is where the game draws it again as it moves.
+    private static string Answers(string text)
+    {
+        if (!text.Contains("[Choose", StringComparison.Ordinal))
+            return text;
+        for (int arrow = text.IndexOf('>'); arrow >= 0; arrow = text.IndexOf('>', arrow + 1))
+        {
+            int line = arrow;
+            while (line > 0 && text[line - 1] == ' ') line--;
+            if (line > 0 && text[line - 1] is not (']' or '\n'))
+                continue;   // (a > in a sentence)
+            string column = new(' ', text.Contains("[Choose]", StringComparison.Ordinal) ? ArrowColumn() : 0);
+            return text[..line] + column + "▶" + System.Text.RegularExpressions.Regex.Replace(text[(arrow + 1)..].TrimStart(' '), @"(\[[123]\]|\[Scroll\]|\n) *", "$1 " + column);
+        }
+        return text;
+    }
+
+    // Where the arrow of a question with two answers under it is: in the game's own message that draws it on the first one.
+    private static int ArrowColumn()
+    {
+        string message = Read(1) ?? "";
+        int arrow = message.IndexOf('▶'), column = 0;
+        while (column < arrow && message[arrow - 1 - column] == ' ') column++;
+        return column;
     }
 
     // a text without its accents (é: e)
@@ -223,9 +289,38 @@ public static partial class JapaneseMessages
 
     private static void Glyph(int code, List<byte> o)
     {
-        if (code >= 0x100)
-            o.Add(0xfd);
-        o.Add((byte)code);
+        o.AddRange(EncodeGlyphBytes(code, Chinese));
+    }
+
+    internal static byte[] EncodeGlyphBytes(int code, bool chinese)
+    {
+        if (chinese && code >= 512)
+        {
+            if (code >= 0x5200)
+                throw new FormatException("Chinese glyph code is out of range.");
+            return new[] { (byte)(0x7e + (code >> 8)), (byte)code };
+        }
+        return code >= 0x100 ? new[] { (byte)0xfd, (byte)code } : new[] { (byte)code };
+    }
+
+    internal static int ChineseGlyphWidth(int glyph) => glyph >= 0x4000 ? 1 : 2;
+
+    /// <summary>Copies one Chinese ROM glyph's two tile rows into the dialogue pixel buffer.</summary>
+    internal static void CopyChineseGlyph(byte[] firstFont, int firstOffset, int firstSize,
+        byte[] secondFont, int secondOffset, int secondSize, int glyph, byte[] pixels, int dest)
+    {
+        bool isNarrow = glyph >= 0x4000;
+        int bytesPerRow = isNarrow ? 16 : 32;
+        int sourceOffset = isNarrow ? (glyph - 0x4000) * 32 : glyph * 64;
+        byte[] source = isNarrow ? secondFont : firstFont;
+        int sourceBase = isNarrow ? secondOffset : firstOffset;
+        int sourceSize = isNarrow ? secondSize : firstSize;
+        if (glyph < 0 || (long)sourceOffset + bytesPerRow * 2 > sourceSize ||
+            sourceBase < 0 || (long)sourceBase + sourceSize > source.Length ||
+            dest < 0 || (long)dest + 320 + bytesPerRow > pixels.Length)
+            throw new InvalidDataException($"Chinese glyph {glyph:X4} is outside its font or pixel buffer.");
+        Array.Copy(source, sourceBase + sourceOffset, pixels, dest, bytesPerRow);
+        Array.Copy(source, sourceBase + sourceOffset + bytesPerRow, pixels, dest + 320, bytesPerRow);
     }
 
     private static void Command(string cmd, List<byte> o)

@@ -156,6 +156,9 @@ public interface IWorldRules
     /// <summary>How much is seen of a dark room without a torch nor the lamp: 0 (the game: nothing) .. 1.</summary>
     float DarkRoomLight { get; }
 
+    /// <summary>The room's chests stay hidden as it loads, until a mod shows them (Dungeon.ShowHiddenChests).</summary>
+    bool HidesChests(int room);
+
     /// <summary>The worlds besides the game's own, null without them.</summary>
     IModWorldHost ModWorld { get; }
 }

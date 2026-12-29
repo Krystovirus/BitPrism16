@@ -21,6 +21,9 @@ public static class OwLayout
     /// <summary>The game data's layout is not the game's: the C's layout tables are made from it.</summary>
     public static bool Custom => Heads() != null;
 
+    /// <summary>The world is not the game's own map (another layout, or a hack's): what was made for its places is left out.</summary>
+    public static bool IsOtherMap => Custom || ParallelWorlds.On;
+
     private static byte[] Heads()
     {
         var ptr = Assets.GetAssetPtr(Assets.kOverworldMapIsSmall_idx);
@@ -61,6 +64,10 @@ public static class OwLayout
     /// <summary>kOverworld_OffsetBaseX / Y made from the layout (the area's top left, world pixels; 0 past the worlds, as the C's padding).</summary>
     public static ushort OffsetBaseX(int i) => i >= 0x40 ? (ushort)0 : (ushort)((Head(i) & 7) * 0x200);
     public static ushort OffsetBaseY(int i) => i >= 0x40 ? (ushort)0 : (ushort)((Head(i) >> 3) * 0x200);
+
+    /// <summary>The places of the game's own cells' areas (never a mod's world's): the C's, or made from the data's layout.</summary>
+    public static ushort[] GameOffsetsX => Custom ? Array.ConvertAll(Heads(), h => (ushort)((h & 7) * 0x200)) : Overworld.kOverworld_OffsetBaseX;
+    public static ushort[] GameOffsetsY => Custom ? Array.ConvertAll(Heads(), h => (ushort)((h >> 3) * 0x200)) : Overworld.kOverworld_OffsetBaseY;
 
     /// <summary>kSwitchAreaTab1 made from the layout: where the map loading starts in the cell entered (0 right, 1 left, 2 down, 3 up).</summary>
     public static int SwitchAreaOffset(int dir, int cell)

@@ -104,8 +104,9 @@ public static class OwWalls
     public static void Apply(bool again = false)
     {
         int area = overworld_area_index, world = area & 0x40;
-        bool isOnPyramid = area == OwBorders.kPyramid && link_x_coord + kLinkWidth / 2 is >= kPyramidLeft and < kPyramidRight;
-        if (area == OwBorders.kPyramid)
+        bool isPyramids = area == OwBorders.kPyramid && !ParallelWorlds.On;   // (its other world has rain there, no sky)
+        bool isOnPyramid = isPyramids && link_x_coord + kLinkWidth / 2 is >= kPyramidLeft and < kPyramidRight;
+        if (isPyramids)
         {
             OwBorders.ShowSky(isOnPyramid);
             OwOverlay.ShowSky(isOnPyramid || OwLayout.Custom);
@@ -395,7 +396,9 @@ public static class OwWalls
         (s_world, s_isOnPyramid, s_isAtCastle) = (world, isOnPyramid, isAtCastle);
         Array.Clear(s_east);
         Array.Clear(s_south);
-        if (OwLayout.Custom)
+        if (ParallelWorlds.On)
+            Add(PwBorders.Walls(world));
+        if (OwLayout.IsOtherMap)
             return;   // (another world than the game's: nothing is known of its borders)
         if (isOnPyramid)
             Add(s_pyramidWalls);

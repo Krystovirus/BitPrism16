@@ -71,7 +71,7 @@ public static partial class Messaging
             if (addr >= kCustomMessage)
                 return addr - kCustomMessage < s_customMessage?.Length ? s_customMessage[addr - kCustomMessage] : (byte)0xfb;
             MemBlk m = FindIndexInMemblk(ZeldaRtl.Env.dialogue_blk, 0);
-            int i = addr - kMessageData;
+            int i = JapaneseMessages.Chinese ? addr : addr - kMessageData;
             return i >= 0 && i < m.size ? m.ptr[m.offset + i] : (byte)0xff;
         }
 
@@ -161,6 +161,9 @@ public static partial class Messaging
         /// by their lengths up to MessageDataEnd.</summary>
         public static void CreateMessagePointers()
         {
+            // Chinese messages are concatenated in kDialogue and have byte offsets, not 1C bank addresses.
+            if (JapaneseMessages.Chinese)
+                return;
             int p = kMessageData;
             SetW(kMessagePointers, p);
             int n = 0;
@@ -262,10 +265,24 @@ public static partial class Messaging
             s_customMessage = GameHost.Story.CustomMessageText(dialogue_message_index);   // port: a mod's text first
             if (s_customMessage == null && msg < 0)
                 return;   // port: no Japanese text for that number: an empty message
-            int src = s_customMessage != null ? kCustomMessage : W(kMessagePointers + msg * 2);
+            int src = s_customMessage != null ? kCustomMessage : JapaneseMessages.Chinese
+                ? JapaneseMessages.MessageStart(msg)
+                : W(kMessagePointers + msg * 2);
+            if (src < 0)
+                return;
             for (;;)
             {
                 int b = MessageByte(src + y);
+                if (JapaneseMessages.Chinese && b is >= 0x80 and < 0xd0)
+                {
+                    int code = JapaneseMessages.DecodeChineseGlyphCode(b, MessageByte(src + y + 1));
+                    SetW(kParseBuffer + x, Messaging.swap16((ushort)code));
+                    y += 2;
+                    dialogue_msg_src_offs = (ushort)y;
+                    x += 2;
+                    dialogue_msg_read_pos = (ushort)x;
+                    continue;
+                }
                 if (b < 0xf6 || b == 0xff)
                 {
                     SetW(kParseBuffer + x, b << 8);
@@ -345,6 +362,8 @@ public static partial class Messaging
         /// characters; the spaces at the end taken back.</summary>
         private static void ParseText_WritePlayerName()
         {
+            if (ChineseRomUi.WriteDialogueName())
+                return;
             int slot = srm_var1;
             int offs = (slot & 1) == 0 && slot >> 1 < kSaveFileOffsets.Length ? kSaveFileOffsets[slot >> 1] : 0;
             var v = new ushort[4];
@@ -538,8 +557,17 @@ public static partial class Messaging
         {
             for (;;)
             {
+                bool chinese = JapaneseMessages.Chinese;
                 int a = dialogue_msg_src_offs;
-                if (a >= 0x63)
+                if (chinese)
+                {
+                    int original = a;
+                    AlignLine();
+                    a = dialogue_msg_src_offs;
+                    if (a != original)
+                        SetPixelOffsetW(0);
+                }
+                else if (a >= 0x63)
                 {
                     a = 0;
                     SetPixelOffsetW(0);
@@ -555,7 +583,7 @@ public static partial class Messaging
                     SetPixelOffsetW(0);
                 }
                 dialogue_msg_src_offs = (ushort)a;
-                if ((a == 0x12 || a == 0x3a || a == 0x62) && (text_next_position & 7) >= 6)
+                if (!chinese && (a == 0x12 || a == 0x3a || a == 0x62) && (text_next_position & 7) >= 6)
                 {
                     dialogue_msg_src_offs++;
                     continue;
@@ -618,6 +646,8 @@ public static partial class Messaging
         {
             RenderText_DrawSingleCharacter();
             int a = dialogue_msg_src_offs;
+            if (JapaneseMessages.Chinese)
+                return a % 40 < 20;
             return !(a == 0x13 || a == 0x3b || a == 0x63);
         }
 
@@ -626,6 +656,12 @@ public static partial class Messaging
         /// right 3, each top and bottom; the position moved on 11 pixels.</summary>
         private static void RenderText_DrawSingleCharacter()
         {
+            int code = Messaging.swap16(W(kParseBuffer + dialogue_msg_read_pos));
+            if (JapaneseMessages.Chinese && code >= 512)
+            {
+                RenderChineseCharacter(code - 512);
+                return;
+            }
             if (W(kParseBuffer + dialogue_msg_read_pos) != 0xff00)
                 sound_effect_2 = 0x0c;
             int t = 0x1300 + dialogue_msg_src_offs * 2;
@@ -643,6 +679,54 @@ public static partial class Messaging
             RenderText_Advance(1);
             dialogue_msg_read_pos += 2;
             vwf_line_speed_cur = vwf_line_speed;
+        }
+
+        /// <summary>Draws one glyph from the Chinese ROM font into the same dialogue pixel buffer as Japanese text.</summary>
+        private static void RenderChineseCharacter(int glyph)
+        {
+            if ((text_next_position & 7) != 0)
+            {
+                dialogue_msg_src_offs++;
+                SetPixelOffsetW(0);
+                AlignLine();
+            }
+
+            int width = JapaneseMessages.ChineseGlyphWidth(glyph);
+            int line = dialogue_msg_src_offs / 40 * 40;
+            if (dialogue_msg_src_offs - line + width >= 21)
+                dialogue_msg_src_offs = (ushort)(line + 40 < 120 ? line + 40 : 0);
+
+            if (glyph != 0 && glyph != 0x4000)
+                sound_effect_2 = 0x0c;
+            line = dialogue_msg_src_offs / 40 * 40;
+            for (int i = dialogue_msg_src_offs; i < line + 20; i++)
+            {
+                g_ram[0x1301 + i * 2] = dialogue_text_color;
+                g_ram[0x1329 + i * 2] = dialogue_text_color;
+            }
+
+            RenderText_DrawACharacter();
+            MemBlk firstFont = FindIndexInMemblk(ZeldaRtl.Env.dialogue_font_blk, 2);
+            MemBlk secondFont = FindIndexInMemblk(ZeldaRtl.Env.dialogue_font_blk, 3);
+            JapaneseMessages.CopyChineseGlyph(firstFont.ptr, firstFont.offset, firstFont.size,
+                secondFont.ptr, secondFont.offset, secondFont.size, glyph, g_ram, kPixels + dialogue_msg_src_offs * 16);
+            dialogue_msg_src_offs = (ushort)(dialogue_msg_src_offs + width);
+            SetPixelOffsetW(0);
+            dialogue_msg_read_pos += 2;
+            vwf_line_speed_cur = vwf_line_speed;
+        }
+
+        /// <summary>Keeps Chinese glyphs inside the five 20-character dialogue rows.</summary>
+        private static void AlignLine()
+        {
+            int position = dialogue_msg_src_offs;
+            if (position >= 100)
+                position = 0;
+            else if (position >= 60 && position < 80)
+                position = 80;
+            else if (position >= 20 && position < 40)
+                position = 40;
+            dialogue_msg_src_offs = (ushort)position;
         }
 
         /// <summary>The position moved on by RenderText_MaskerThing[part] pixels (0E:F350, 0E:F3B4).</summary>

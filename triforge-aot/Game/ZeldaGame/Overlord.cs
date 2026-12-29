@@ -69,8 +69,10 @@ public static partial class Overlord
 
     public static void Overlord_Main()
     {
+        SpriteMakers.ByTrap = true;   // port: what they make was made by no sprite
         Overlord_ExecuteAll();
         Overlord_SpawnBoulder();
+        SpriteMakers.ByTrap = false;
     }
 
     public static void Overlord_ExecuteAll()

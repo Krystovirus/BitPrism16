@@ -11,7 +11,10 @@ public static partial class Messaging
     internal const int NoRoom = 0xf;
 
     /// <summary>Link is in a dungeon of the game that has a map.</summary>
-    internal static bool InMappedDungeon => player_is_indoors != 0 && cur_palace_index_x2 >> 1 < kDungMap_Tab5.Length;
+    internal static bool InMappedDungeon => DungeonsHaveMaps && player_is_indoors != 0 && cur_palace_index_x2 >> 1 < kDungMap_Tab5.Length;
+
+    /// <summary>The game's dungeons have a map. Parallel Worlds' have none (02:8908): its data still holds the USA's, of other rooms.</summary>
+    internal static bool DungeonsHaveMaps => !ParallelWorlds.On;
 
     private static int DungeonHere => cur_palace_index_x2 >> 1;
 

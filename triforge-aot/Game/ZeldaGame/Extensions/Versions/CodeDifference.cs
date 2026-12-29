@@ -332,4 +332,21 @@ public enum CodeDifference
     /// The C: from its 8th (the title waiting; its 4th only with the SkipIntroOnKeypress feature). France: 0E:8000
     /// (Module00_Intro: CMP #4).</summary>
     IntroSkippedFromItsFourthStep,
+
+    // ---- Parallel Worlds, the hack of the USA's code (Hud.ParallelWorlds.cs...) ----
+
+    /// <summary>The status display is a whole picture of tiles (0x600 bytes, 00:8B7D) from a template of its own: the
+    /// magic gauge lying under the hearts, at the left; the item on Y at the right with its count under it; rupees,
+    /// keys and the place's name on the last rows (0D:FA70, 0D:FB91-FDEF, 20:A7D3). It stays out of the video memory
+    /// while a message is there (7E:CD00; 0E:C42C, 0E:C435). Magic comes back by itself, 1 each 128 frames, sooner with
+    /// two items (00:E852, 07:FE40).</summary>
+    WideStatusDisplay,
+
+    /// <summary>The item menu is one page of 24 places, 6 a row, each bottle its own (0D:DDAC-EE8A), with the
+    /// medallions' numbers, the equipment, the dungeon's things and a clock around them. The bottle in use is in 7F:5020
+    /// and on Y when 7F:5021 is 1; 7E:F34F is another item, the shovel, on the 16th place.</summary>
+    ItemMenuOf24,
+
+    /// <summary>Its small rules: the story's, the places', the clock's, each at its address in ParallelWorlds.cs.</summary>
+    ParallelWorldsRules,
 }

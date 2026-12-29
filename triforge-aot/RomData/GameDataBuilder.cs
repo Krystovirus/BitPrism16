@@ -10,7 +10,7 @@ namespace Triforge.RomData;
 /// Makes zelda3_assets.dat from the player's ROM, as the asset tool does (restool.py --extract-from-rom: the
 /// extraction, then compile_resources.py's print_all and write_assets_to_file), in its order.
 /// </summary>
-public static class GameDataBuilder
+public static partial class GameDataBuilder
 {
     /// <summary>The name of the file the game reads.</summary>
     public const string FileName = "zelda3_assets.dat";
@@ -21,7 +21,11 @@ public static class GameDataBuilder
     /// <summary>The data of a ROM in <paramref name="language"/> made by that version of the builder is the one it makes
     /// now: what changed since is in other versions of the game only (their players' alone is made again).</summary>
     public static bool IsCurrent(int madeBy, string language) =>
-        madeBy == Version || madeBy == 20 && (language is "us" or "en");
+        madeBy == VersionOf(language) || madeBy == 20 && (language is "us" or "en");
+
+    /// <summary>The way that version's data is made: Parallel Worlds has a number the Triforge before it does not take (it
+    /// would play its data as the USA's, in the game's own saves: a folder shared by two computers).</summary>
+    public static int VersionOf(string language) => language == "pw" ? 22 : Version;
 
     /// <summary>
     /// The game's data made from that ROM; <paramref name="dialogueRoms"/>: other versions whose dialogue (and its
@@ -60,14 +64,14 @@ public static class GameDataBuilder
         var rawDialogues = L.OwnText != null ? null : languages.Select(l => Text.UsesRomEuropeanCodes(l.Lang) ? Text.ReadRawMessages(l.Rom, l.Lang) : null).ToList();
         var fonts = L.OwnText != null ? null : languages.Select(l => Font.Decode(l.Rom, l.Lang)).ToList();
         Step("music");
-        var music = Music.Songs.ToDictionary(s => s, s => Music.Extract(rom, L, s));
+        var music = L.RawSoundBanks ? null : Music.Songs.ToDictionary(s => s, s => Music.Extract(rom, L, s));
         var map32 = ExtractMap32ToMap16(rom, L);
         byte[] linkPicture = DecodeLinkSprites(rom, L);
 
         // the compilation (compile_resources.print_all)
         Step("music");
         foreach (string song in Music.Songs)
-            assets.Uint8("kSoundBank_" + song, Music.Compile(song, music[song]));
+            assets.Uint8("kSoundBank_" + song, music == null ? Music.RawBank(rom, L, song) : Music.Compile(song, music[song]));
         Step("dungeons");
         Dungeon.CompileRooms(assets, rom, L, dungeons);
         assets.Uint8("kEnemyDamageData", Decompress.Run(rom, L.EnemyDamageData, true, out _));
@@ -384,6 +388,12 @@ public static class GameDataBuilder
     /// </summary>
     private static void CompileOwnText(AssetFile assets, Rom rom, RomLayout L)
     {
+        if (rom.Version.Language == "zh")
+        {
+            CompileChineseText(assets, rom, L);
+            return;
+        }
+
         var t = L.OwnText;
         byte[] messages = rom.GetBytes(t.Messages, t.MessagesEnd - t.Messages);
         int count = messages.Count(b => b == 0xfb) + (L.MissingMessages?.Length ?? 0);

@@ -391,6 +391,7 @@ public static partial class TileDetect
         Ram.tiledetect_pit_tile = 0;
         Ram.tiledetect_inroom_staircase = 0;
         Ram.tiledetect_var2 = 0;
+        ObjectSlots.Pushed = 0;
         Ram.tiledetect_var1 = 0;
         Ram.tiledetect_moving_floor_tiles = 0;
         Ram.tiledetect_deepwater = 0;
@@ -669,7 +670,9 @@ public static partial class TileDetect
                 break;
             case 0x70: case 0x71: case 0x72: case 0x73: case 0x74: case 0x75: case 0x76: case 0x77:
             case 0x78: case 0x79: case 0x7a: case 0x7b: case 0x7c: case 0x7d: case 0x7e: case 0x7f:
-                if ((bits & 2) != 0)
+                if ((bits & 2) != 0 && is_indoors && ObjectSlots.At(offs, tile) is >= 16 and var slot)
+                    ObjectSlots.Pushed |= 1UL << slot;   // port: a mod's room's block past the 16th
+                else if ((bits & 2) != 0)
                     Ram.tiledetect_var2 |= (ushort)(1 << (tile & 0xf));
                 Ram.R14 |= bits;
                 Ram.tiledetect_misc_tiles |= bits;

@@ -21,6 +21,7 @@ public static class WalkMap
         public bool Simplified;     // the simplified floor kinds
         public bool OwnLayer;       // its own layer only, in rooms with two
         public bool Swims;          // water does not stop it
+        public bool Flies;          // nor do pits
         public bool OnlySwims;      // it stays in the water
         public bool Sees;           // walls only: what a look or a shot goes through (pits, water) does not stop it
         public Func<int, int, bool> Avoids;   // a mod's: places it keeps out of (its body's middle)
@@ -41,6 +42,7 @@ public static class WalkMap
             Floor = sprite_floor[k], Points = sprite_flags[k] >> 4, OnePoint = (sprite_flags2[k] & 0x20) != 0,
             Simplified = (sprite_defl_bits[k] & 8) != 0, OwnLayer = (sprite_flags4[k] & 0x80) != 0,
             Swims = GameHost.Enemies.Wades(k) || water && type is 0xd2 or 0x8a,
+            Flies = GameHost.Enemies.Flies(k),
             OnlySwims = water && type is 0xe3 or 0x8c or 0x9a or 0x81,
         };
     }
@@ -81,7 +83,7 @@ public static class WalkMap
         ushort x = (ushort)px, y = (ushort)py;
         byte b = Ground(floor, ref x, y);
         bool slope = b is >= 0x10 and < 0x14;
-        if (w.Sees && b is (8 or 9 or 0x20))
+        if ((w.Sees || w.Flies) && b is (8 or 9 or 0x20))
             return false;
         if (w.OnlySwims)
             return b is not (8 or 9);
