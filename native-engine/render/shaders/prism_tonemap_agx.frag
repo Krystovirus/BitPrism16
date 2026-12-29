@@ -15,6 +15,8 @@ layout(push_constant) uniform TonemapPushConstants {
     float bloomIntensity;
     float saturation;
     uint  presetMode;
+    float uvScaleX;
+    float uvScaleY;
 } pc;
 
 // AgX matrices (Troy Sobotka / Filament column-major)
@@ -63,14 +65,15 @@ vec3 tonemapAgxDisplay(vec3 linearColor, float contrastPower, float sat) {
 }
 
 void main() {
-    vec3 hdr = texture(uHdrScene, vUV).rgb * pc.exposure;
+    vec2 sampleUv = clamp(vUV * vec2(pc.uvScaleX, pc.uvScaleY), vec2(0.0), vec2(0.9995));
+    vec3 hdr = texture(uHdrScene, sampleUv).rgb * pc.exposure;
 
     if (pc.presetMode == PRESET_PURE) {
         outSwapchainColor = vec4(clamp(hdr, 0.0, 1.0), 1.0);
         return;
     }
 
-    vec3 bloom = texture(uBloomTex, vUV).rgb;
+    vec3 bloom = texture(uBloomTex, sampleUv).rgb;
     hdr += bloom * pc.bloomIntensity;
 
     float contrast = (pc.presetMode == PRESET_PRISM_ULTRA) ? 1.18 : 1.06;

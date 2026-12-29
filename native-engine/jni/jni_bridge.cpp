@@ -287,4 +287,46 @@ Java_com_bitprism16_bridge_NativeEngine_nativeGetDriverLabel(JNIEnv* env, jobjec
     return env->NewStringUTF(label.c_str());
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeGetActiveRuntimeName(JNIEnv* env, jobject /*thiz*/) {
+    std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
+    if (auto* rt = g_engine.router.getRuntime()) {
+        const auto info = rt->getInfo();
+        std::string label = info.name ? info.name : "Unknown Core";
+        return env->NewStringUTF(label.c_str());
+    }
+    return env->NewStringUTF("Inactive");
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeExportSaveData(JNIEnv* env, jobject /*thiz*/) {
+    std::vector<uint8_t> buf;
+    {
+        std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
+        auto* rt = g_engine.router.getRuntime();
+        if (!rt) return nullptr;
+        const size_t sz = rt->getSaveDataSize();
+        if (sz == 0 || sz > 262144u) return nullptr;
+        buf.resize(sz);
+        if (!rt->exportSaveData(buf.data(), buf.size())) return nullptr;
+    }
+    jbyteArray arr = env->NewByteArray(static_cast<jsize>(buf.size()));
+    env->SetByteArrayRegion(arr, 0, static_cast<jsize>(buf.size()), reinterpret_cast<const jbyte*>(buf.data()));
+    return arr;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeImportSaveData(JNIEnv* env, jobject /*thiz*/, jbyteArray data) {
+    if (!data) return JNI_FALSE;
+    const jsize len = env->GetArrayLength(data);
+    if (len <= 0 || len > 262144) return JNI_FALSE;
+    std::vector<uint8_t> buf(static_cast<size_t>(len));
+    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte*>(buf.data()));
+    std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
+    if (auto* rt = g_engine.router.getRuntime()) {
+        return rt->importSaveData(buf.data(), buf.size()) ? JNI_TRUE : JNI_FALSE;
+    }
+    return JNI_FALSE;
+}
+
 } // extern "C"

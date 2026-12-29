@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,9 +54,10 @@ fun LibraryScreen(
     driverLabel: String,
     onSelectRomFolder: () -> Unit,
     onImportTurnipDriver: () -> Unit,
-    onLaunchRom: (ScannedRom) -> Unit
+    onLaunchRom: (ScannedRom, Boolean) -> Unit
 ) {
     var activeFilter by remember { mutableStateOf("ALL") }
+    val useEmulatorOverride = remember { mutableStateMapOf<String, Boolean>() }
 
     val filtered = remember(roms, activeFilter) {
         roms.filter { r ->
@@ -133,7 +135,7 @@ fun LibraryScreen(
                         letterSpacing = 3.sp
                     )
                     Text(
-                        text = "RETRO TO ULTRA • MVP STAGE 1",
+                        text = "RETRO TO ULTRA • STAGE 2 (BSNES-HD + TRIFORGE AOT)",
                         color = Color(0xFF94A3B8),
                         fontSize = 9.sp,
                         letterSpacing = 2.sp
@@ -202,7 +204,16 @@ fun LibraryScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 items(filtered) { rom ->
-                    RomLibraryCard(rom = rom, onClick = { onLaunchRom(rom) })
+                    val key = rom.uri?.toString() ?: rom.fileName
+                    val forceEmu = useEmulatorOverride[key] == true
+                    RomLibraryCard(
+                        rom = rom,
+                        forceEmulator = forceEmu,
+                        onToggleCore = {
+                            useEmulatorOverride[key] = !forceEmu
+                        },
+                        onClick = { onLaunchRom(rom, forceEmu) }
+                    )
                 }
             }
         }
@@ -210,11 +221,19 @@ fun LibraryScreen(
 }
 
 @Composable
-private fun RomLibraryCard(rom: ScannedRom, onClick: () -> Unit) {
+private fun RomLibraryCard(
+    rom: ScannedRom,
+    forceEmulator: Boolean,
+    onToggleCore: () -> Unit,
+    onClick: () -> Unit
+) {
     val id = rom.identification
+    val gameId = id.matchedGame?.id
     val title = id.matchedGame?.title ?: rom.fileName
-    val isNative = rom.isBuiltInDemo || id.matchedGame?.preferredRuntime?.startsWith("native") == true
-    val borderBrush = if (rom.isBuiltInDemo) PrismSpectralBrush else Brush.linearGradient(
+    val supportsNativeTriforge = gameId == "snes_zelda_alttp" || gameId == "nes_zelda_1" || gameId == "nes_zelda_2"
+    val canSwitchSnesCore = (gameId == "snes_zelda_alttp")
+    val runningNative = rom.isBuiltInDemo || (supportsNativeTriforge && !forceEmulator)
+    val borderBrush = if (rom.isBuiltInDemo || runningNative) PrismSpectralBrush else Brush.linearGradient(
         listOf(Color(0xFF334155), Color(0xFF1E293B))
     )
 
@@ -222,7 +241,7 @@ private fun RomLibraryCard(rom: ScannedRom, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(PrismCard)
-            .border(if (rom.isBuiltInDemo) 1.5.dp else 1.dp, borderBrush, RoundedCornerShape(14.dp))
+            .border(if (rom.isBuiltInDemo || runningNative) 1.5.dp else 1.dp, borderBrush, RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -253,8 +272,9 @@ private fun RomLibraryCard(rom: ScannedRom, onClick: () -> Unit) {
         Text(
             text = when {
                 rom.isBuiltInDemo -> "16:9 Vulkan PBR • Water SSR • Radiance GI • WRAM"
-                id.matchTier == MatchTier.EXACT_HASH -> "Exact SHA-1 • ${id.matchedGame?.preferredRuntime}"
-                id.matchTier == MatchTier.HEADER_OR_SIGNATURE -> "Tier-2 Header/CHR-RAM Match • Локализация сохранена"
+                canSwitchSnesCore -> if (forceEmulator) "bsnes-hd Z-Tap • Единый .srm с Triforge NativeAOT" else "Triforge NativeAOT • Единый .srm с bsnes-hd"
+                supportsNativeTriforge -> "Triforge NativeAOT • Widescreen 384×240 • Локализация RU"
+                id.system == "SNES" -> "bsnes-hd Prism PPU Z-Tap • 16:9 Widescreen • WRAM"
                 else -> rom.fileName
             },
             color = Color(0xFF94A3B8),
@@ -265,11 +285,31 @@ private fun RomLibraryCard(rom: ScannedRom, onClick: () -> Unit) {
 
         Spacer(modifier = Modifier.height(2.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PrismBadge(
-                text = if (isNative) "NATIVE" else (id.matchedGame?.fallbackCore ?: "CORE"),
-                color = if (isNative) PrismCyan else PrismAmber
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (canSwitchSnesCore) {
+                Text(
+                    text = if (forceEmulator) "🎛 BSNES-HD ⇄" else "⚡ NATIVE AOT ⇄",
+                    color = if (forceEmulator) PrismAmber else PrismCyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background((if (forceEmulator) PrismAmber else PrismCyan).copy(alpha = 0.22f))
+                        .border(1.dp, if (forceEmulator) PrismAmber else PrismCyan, RoundedCornerShape(5.dp))
+                        .clickable { onToggleCore() }
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            } else {
+                PrismBadge(
+                    text = when {
+                        rom.isBuiltInDemo -> "NATIVE DEMO"
+                        runningNative -> "⚡ TRIFORGE AOT"
+                        id.system == "SNES" -> "🎛 BSNES-HD"
+                        else -> id.matchedGame?.fallbackCore ?: "CORE"
+                    },
+                    color = if (runningNative) PrismCyan else PrismAmber
+                )
+            }
             PrismBadge(text = "VULKAN UHD", color = PrismAmber)
             if (id.matchedGame?.companionProfile != null || rom.isBuiltInDemo) {
                 PrismBadge(text = "2-SCREEN", color = PrismMagenta)

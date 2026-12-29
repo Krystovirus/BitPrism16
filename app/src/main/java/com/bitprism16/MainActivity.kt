@@ -74,10 +74,20 @@ class MainActivity : ComponentActivity() {
                     driverLabel = driverLabel.value,
                     onSelectRomFolder = { folderPicker.launch(null) },
                     onImportTurnipDriver = { turnipPicker.launch(arrayOf("application/zip", "*/*")) },
-                    onLaunchRom = { rom ->
+                    onLaunchRom = { rom, forceEmulator ->
+                        val gameId = rom.identification.matchedGame?.id
+                        val isTriforgeGame = gameId == "snes_zelda_alttp" || gameId == "nes_zelda_1" || gameId == "nes_zelda_2"
+                        val pluginSoName = when {
+                            rom.isBuiltInDemo -> "libtest_prism_plugin.so"
+                            isTriforgeGame && !forceEmulator -> "libtriforge_plugin.so"
+                            rom.identification.system == "SNES" -> "libbsnes_hd_plugin.so"
+                            else -> "libtriforge_plugin.so"
+                        }
                         val intent = Intent(this, GameActivity::class.java).apply {
                             putExtra("rom_title", rom.identification.matchedGame?.title ?: rom.fileName)
                             putExtra("rom_uri", rom.uri?.toString() ?: "")
+                            putExtra("rom_system", rom.identification.system)
+                            putExtra("plugin_so_name", pluginSoName)
                             putExtra("companion_profile", rom.identification.matchedGame?.companionProfile ?: "profiles/demo_prism_sandbox_companion.json")
                         }
                         startActivity(intent)

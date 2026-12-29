@@ -1,0 +1,3 @@
+[submodule "native-engine/third_party/bsnes-hd"]
+	path = native-engine/third_party/bsnes-hd
+	url = https://github.com/DerKoun/bsnes-hd.git

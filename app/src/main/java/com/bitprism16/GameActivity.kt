@@ -36,6 +36,7 @@ import com.bitprism16.dualscreen.CompanionMemoryPoller
 import com.bitprism16.dualscreen.DualScreenManager
 import com.bitprism16.ui.overlay.GameOverlayMenu
 import com.bitprism16.ui.overlay.OverlayState
+import com.bitprism16.ui.overlay.TouchControlsOverlay
 import com.bitprism16.ui.theme.BitPrismTheme
 import com.bitprism16.ui.theme.PrismCyan
 import com.bitprism16.ui.theme.PrismObsidian
@@ -44,7 +45,8 @@ import java.io.File
 class GameActivity : ComponentActivity() {
     private var overlayVisible by mutableStateOf(false)
     private var overlayState by mutableStateOf(OverlayState())
-    private var buttonsMask = 0
+    private var physicalButtonsMask = 0
+    private var touchButtonsMask = 0
     private var sessionStarted = false
 
     private lateinit var dualScreenManager: DualScreenManager
@@ -74,6 +76,8 @@ class GameActivity : ComponentActivity() {
         }
 
         val romUriStr = intent.getStringExtra("rom_uri") ?: ""
+        val romSystem = intent.getStringExtra("rom_system") ?: "SNES"
+        val pluginSoName = intent.getStringExtra("plugin_so_name") ?: "libtest_prism_plugin.so"
 
         setContent {
             BitPrismTheme {
@@ -86,7 +90,7 @@ class GameActivity : ComponentActivity() {
                                     override fun surfaceCreated(holder: SurfaceHolder) {
                                         NativeEngine.attachSurface(holder.surface)
                                         if (!sessionStarted) {
-                                            startNativeSession(romUriStr)
+                                            startNativeSession(romUriStr, romSystem, pluginSoName)
                                         }
                                     }
 
@@ -101,6 +105,15 @@ class GameActivity : ComponentActivity() {
                             }
                         }
                     )
+
+                    if (!overlayVisible && overlayState.touchControls) {
+                        TouchControlsOverlay(
+                            onTouchButtonsChanged = { tMask ->
+                                touchButtonsMask = tMask
+                                NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask)
+                            }
+                        )
+                    }
 
                     if (!overlayVisible) {
                         Text(
@@ -146,6 +159,9 @@ class GameActivity : ComponentActivity() {
                                 overlayState = overlayState.copy(audioMuted = muted)
                                 NativeEngine.setOption("audio_muted", if (muted) "1" else "0")
                             },
+                            onToggleTouchControls = { show ->
+                                overlayState = overlayState.copy(touchControls = show)
+                            },
                             onClose = { overlayVisible = false },
                             onExitGame = { finish() }
                         )
@@ -155,20 +171,33 @@ class GameActivity : ComponentActivity() {
         }
     }
 
-    private fun startNativeSession(romUriStr: String) {
-        val pluginPath = File(applicationInfo.nativeLibraryDir, "libtest_prism_plugin.so").absolutePath
+    private fun startNativeSession(romUriStr: String, romSystem: String, requestedPluginSo: String) {
+        val primaryPlugin = File(applicationInfo.nativeLibraryDir, requestedPluginSo).absolutePath
         val romBytes = if (romUriStr.isNotBlank()) {
             runCatching { contentResolver.openInputStream(Uri.parse(romUriStr))?.use { it.readBytes() } }.getOrNull()
         } else null
         val saveDir = File(filesDir, "saves").apply { mkdirs() }.absolutePath
 
-        sessionStarted = NativeEngine.launchSession(
-            pluginSoPath = pluginPath,
+        var ok = NativeEngine.launchSession(
+            pluginSoPath = primaryPlugin,
             romBytes = romBytes,
             romPath = romUriStr,
             saveDir = saveDir,
             dualScreenActive = dualScreenManager.isDualScreenActive()
         )
+        // Automatic fallback: if a SNES ROM hack/unrecognized build fails Native Triforge, boot via bsnes-hd!
+        if (!ok && romSystem == "SNES" && requestedPluginSo != "libbsnes_hd_plugin.so") {
+            val fallbackPlugin = File(applicationInfo.nativeLibraryDir, "libbsnes_hd_plugin.so").absolutePath
+            ok = NativeEngine.launchSession(
+                pluginSoPath = fallbackPlugin,
+                romBytes = romBytes,
+                romPath = romUriStr,
+                saveDir = saveDir,
+                dualScreenActive = dualScreenManager.isDualScreenActive()
+            )
+        }
+        sessionStarted = ok
+        overlayState = overlayState.copy(activeCoreLabel = NativeEngine.getActiveRuntimeName())
 
         companionConfig?.let { cfg ->
             val poller = CompanionMemoryPoller(cfg, lifecycleScope).also { it.start() }
@@ -188,8 +217,11 @@ class GameActivity : ComponentActivity() {
         }
         val bit = mapKeyToBit(keyCode)
         if (bit != 0) {
-            buttonsMask = buttonsMask or bit
-            if (!overlayVisible) NativeEngine.updateInput(buttonsMask)
+            if (overlayState.touchControls) {
+                overlayState = overlayState.copy(touchControls = false)
+            }
+            physicalButtonsMask = physicalButtonsMask or bit
+            if (!overlayVisible) NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask)
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -198,8 +230,8 @@ class GameActivity : ComponentActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val bit = mapKeyToBit(keyCode)
         if (bit != 0) {
-            buttonsMask = buttonsMask and bit.inv()
-            NativeEngine.updateInput(buttonsMask)
+            physicalButtonsMask = physicalButtonsMask and bit.inv()
+            NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask)
             return true
         }
         return super.onKeyUp(keyCode, event)
@@ -209,7 +241,7 @@ class GameActivity : ComponentActivity() {
         if (!overlayVisible) {
             val sx = (event.getAxisValue(MotionEvent.AXIS_X) * 32767f).toInt().coerceIn(-32767, 32767).toShort()
             val sy = (event.getAxisValue(MotionEvent.AXIS_Y) * 32767f).toInt().coerceIn(-32767, 32767).toShort()
-            NativeEngine.updateInput(buttonsMask, sx, sy)
+            NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask, sx, sy)
         }
         return super.onGenericMotionEvent(event)
     }

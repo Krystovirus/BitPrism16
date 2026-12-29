@@ -72,7 +72,7 @@ private:
         float colorFlags[4];
     };
 
-    static constexpr uint32_t kCanvasW = 426;
+    static constexpr uint32_t kCanvasW = 512;
     static constexpr uint32_t kCanvasH = 240;
     static constexpr uint32_t kCascadeW = 256;
     static constexpr uint32_t kCascadeH = 128;

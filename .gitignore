@@ -32,8 +32,13 @@ captures/
 *.o
 *.out
 
-# Generated SPIR-V binaries (rebuilt via CMake/glslc)
+# Generated SPIR-V binaries & NativeAOT jniLibs (rebuilt cleanly via CMake / scripts)
 app/src/main/assets/shaders/*.spv
+app/src/main/jniLibs/
+triforge-aot/bin/
+triforge-aot/obj/
+*.dat
+*.tables
 
 # OS noise
 .DS_Store

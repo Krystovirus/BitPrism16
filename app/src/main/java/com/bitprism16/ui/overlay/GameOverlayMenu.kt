@@ -38,6 +38,8 @@ data class OverlayState(
     val waterSsr: Boolean = true,
     val hideHud: Boolean = false,
     val audioMuted: Boolean = false,
+    val touchControls: Boolean = true,
+    val activeCoreLabel: String = "BitPrism Core",
     val driverLabel: String = "System Vulkan",
     val dualScreenActive: Boolean = false
 )
@@ -51,6 +53,7 @@ fun GameOverlayMenu(
     onToggleWater: (Boolean) -> Unit,
     onToggleHideHud: (Boolean) -> Unit,
     onToggleAudioMuted: (Boolean) -> Unit,
+    onToggleTouchControls: (Boolean) -> Unit,
     onClose: () -> Unit,
     onExitGame: () -> Unit
 ) {
@@ -125,6 +128,7 @@ fun GameOverlayMenu(
         OverlayToggle("2D Radiance Cascades GI", state.radianceGi, onToggleGi)
         OverlayToggle("Water SSR Reflections", state.waterSsr, onToggleWater)
         OverlayToggle("Hide Top HUD (BG3)", state.hideHud, onToggleHideHud)
+        OverlayToggle("Сенсорный геймпад", state.touchControls, onToggleTouchControls)
         OverlayToggle("Mute AAudio Synth", state.audioMuted, onToggleAudioMuted)
 
         Spacer(modifier = Modifier.weight(1f))
@@ -137,6 +141,7 @@ fun GameOverlayMenu(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            Text("Core: ${state.activeCoreLabel}", color = PrismAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("GPU: ${state.driverLabel}", color = PrismCyan, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 text = if (state.dualScreenActive) "2nd Screen: LIVE (FLAG_NOT_FOCUSABLE)" else "2nd Screen: Not detected",

@@ -32,7 +32,7 @@ struct DeferredPC {
 };
 struct KawaseDownPC { float texelX, texelY, offset, threshold, softKnee; uint32_t isFirstPass; };
 struct KawaseUpPC   { float texelX, texelY, offset, pad0; };
-struct TonemapPC    { float exposure, bloomIntensity, saturation; uint32_t presetMode; };
+struct TonemapPC    { float exposure, bloomIntensity, saturation; uint32_t presetMode; float uvScaleX, uvScaleY; };
 
 constexpr uint32_t kFlagDualScreen  = 1u << 0;
 constexpr uint32_t kFlagPbrNormal   = 1u << 1;
@@ -846,13 +846,24 @@ void PrismVulkanCompositor::uploadLayerTexture(VkCommandBuffer cmd, GpuImage& im
     if (!srcData || srcW == 0 || srcH == 0) {
         std::memset(dst, 0, static_cast<size_t>(dstRowBytes) * img.height);
     } else {
-        const uint32_t copyW = std::min(srcW, img.width) * bpp;
+        const uint32_t copyPx = std::min(srcW, img.width);
+        const uint32_t copyW = copyPx * bpp;
         const uint32_t copyH = std::min(srcH, img.height);
         for (uint32_t y = 0; y < img.height; ++y) {
             uint8_t* rowDst = dst + static_cast<size_t>(y) * dstRowBytes;
             if (y < copyH) {
                 std::memcpy(rowDst, static_cast<const uint8_t*>(srcData) + static_cast<size_t>(y) * srcPitch, copyW);
-                if (copyW < dstRowBytes) std::memset(rowDst + copyW, 0, dstRowBytes - copyW);
+                if (copyW < dstRowBytes) {
+                    // Duplicate last active pixel into 1 border texel to prevent black bleed during linear bloom
+                    if (copyPx > 0) {
+                        std::memcpy(rowDst + copyW, rowDst + (copyPx - 1u) * bpp, bpp);
+                    }
+                    if (copyW + bpp < dstRowBytes) {
+                        std::memset(rowDst + copyW + bpp, 0, dstRowBytes - copyW - bpp);
+                    }
+                }
+            } else if (y == copyH && copyH > 0) {
+                std::memcpy(rowDst, dst + static_cast<size_t>(copyH - 1u) * dstRowBytes, dstRowBytes);
             } else {
                 std::memset(rowDst, 0, dstRowBytes);
             }
@@ -1116,12 +1127,16 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
                   m_pipeBloomUp, m_plBloomUp, m_dsBloomUp[i], &ku, sizeof(ku));
     }
 
-    // PASS 5c: AgX Tonemap + Swapchain Present
+    // PASS 5c: AgX Tonemap + Dynamic Canvas UV Crop + Swapchain Present
+    const uint32_t activeW = std::clamp(scene.canvasWidth ? scene.canvasWidth : 426u, 64u, kCanvasW);
+    const uint32_t activeH = std::clamp(scene.canvasHeight ? scene.canvasHeight : 240u, 64u, kCanvasH);
     TonemapPC tmPc{
         1.0f,
         isUltra ? 0.36f : 0.22f,
         isUltra ? 1.18f : 1.08f,
-        presetVal
+        presetVal,
+        static_cast<float>(activeW) / static_cast<float>(kCanvasW),
+        static_cast<float>(activeH) / static_cast<float>(kCanvasH)
     };
     runFsPass(m_rpSwapchain, m_swapFramebuffers[swapIdx], m_swapExtent.width, m_swapExtent.height,
               m_pipeTonemap, m_plTonemap, m_dsTonemap, &tmPc, sizeof(tmPc));

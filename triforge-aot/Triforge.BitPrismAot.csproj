@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(BitPrismTargetFramework)' == ''">net11.0</TargetFramework>
+    <TargetFramework Condition="'$(BitPrismTargetFramework)' != ''">$(BitPrismTargetFramework)</TargetFramework>
+    <AssemblyName>triforge_aot_core</AssemblyName>
+    <RootNamespace>Triforge</RootNamespace>
+    <OutputType>Library</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <!-- NativeAOT shared library settings -->
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <SelfContained>true</SelfContained>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <CompressSymbols>false</CompressSymbols>
+    <IlcTrimMetadata>false</IlcTrimMetadata>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <NoWarn>$(NoWarn);CS0162;CS0168;CS0169;CS0219;CS0414;CS0649;CS8632;IL2026;IL2057;IL2070;IL2072;IL2075;IL3050</NoWarn>
+  </PropertyGroup>
+
+  <!-- Android 15+ 16 KB ELF page alignment -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <LinkerArg Include="-Wl,-z,max-page-size=16384" />
+  </ItemGroup>
+
+  <!-- Zelda 1 embedded sprite/tile CSV definitions -->
+  <ItemGroup>
+    <EmbeddedResource Include="Zelda1\Data\*.csv" LogicalName="zelda1/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

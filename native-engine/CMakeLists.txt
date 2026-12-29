@@ -1,11 +1,13 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(bitprism_engine LANGUAGES CXX)
+project(bitprism_engine LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BITPRISM_BUILD_TEST_PLUGIN "Build TestPrismRuntime ABI v2 plugin (.so)" ON)
+option(BITPRISM_BUILD_BSNES_HD "Build real bsnes-hd ABI v2 plugin (.so)" ON)
+option(BITPRISM_BUILD_TRIFORGE_PLUGIN "Build Triforge NativeAOT ABI v2 wrapper plugin (.so)" ON)
 
 set(PLUGIN_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../plugin-sdk/include")
 
@@ -103,4 +105,14 @@ if(BITPRISM_BUILD_TEST_PLUGIN)
         ${PLUGIN_SDK_DIR}
     )
     target_link_options(test_prism_plugin PRIVATE "-Wl,-z,max-page-size=16384")
+endif()
+
+# --- Real bsnes-hd ABI v2 plugin (SNES + Widescreen + Prism PPU Z-Tap) ---
+if(BITPRISM_BUILD_BSNES_HD)
+    add_subdirectory(cores/bsnes_hd_adapter)
+endif()
+
+# --- Triforge NativeAOT ABI v2 plugin wrapper (ALttP + Zelda 1 + Zelda 2) ---
+if(BITPRISM_BUILD_TRIFORGE_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cores/triforge_adapter/CMakeLists.txt")
+    add_subdirectory(cores/triforge_adapter)
 endif()

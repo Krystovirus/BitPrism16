@@ -21,7 +21,7 @@
       "system": "NES",
       "preferred_runtime": "native_triforge",
       "fallback_core": "Mesen",
-      "companion_profile": "profiles/demo_prism_sandbox_companion.json",
+      "companion_profile": "profiles/nes_zelda_1_companion.json",
       "exact_sha1": [
         "dab79c84934f9aa5db4e7dad390e5d0c12443fa2",
         "4f5f12c949c74427b6902f6f040b97524089e3c6"
@@ -37,7 +37,7 @@
       "system": "NES",
       "preferred_runtime": "native_triforge",
       "fallback_core": "Mesen",
-      "companion_profile": "profiles/demo_prism_sandbox_companion.json",
+      "companion_profile": "profiles/nes_zelda_2_companion.json",
       "exact_sha1": [
         "7841c0d1f732d21536a0d47f717f676499d3b833"
       ],

@@ -55,6 +55,9 @@ object NativeEngine {
     fun readMemory(domain: Int, address: Int, size: Int): ByteArray? = nativeReadMemory(domain, address, size)
     fun writeMemory(domain: Int, address: Int, data: ByteArray): Boolean = nativeWriteMemory(domain, address, data)
     fun getDriverLabel(): String = nativeGetDriverLabel()
+    fun getActiveRuntimeName(): String = nativeGetActiveRuntimeName()
+    fun exportSaveData(): ByteArray? = nativeExportSaveData()
+    fun importSaveData(data: ByteArray): Boolean = nativeImportSaveData(data)
 
     private external fun nativeInitRenderer(
         assetManager: AssetManager,
@@ -82,4 +85,7 @@ object NativeEngine {
     private external fun nativeReadMemory(domain: Int, address: Int, size: Int): ByteArray?
     private external fun nativeWriteMemory(domain: Int, address: Int, data: ByteArray): Boolean
     private external fun nativeGetDriverLabel(): String
+    private external fun nativeGetActiveRuntimeName(): String
+    private external fun nativeExportSaveData(): ByteArray?
+    private external fun nativeImportSaveData(data: ByteArray): Boolean
 }
