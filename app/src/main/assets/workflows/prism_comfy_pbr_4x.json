@@ -1,0 +1,7 @@
+{
+  "1": { "class_type": "LoadImage", "inputs": { "image": "{{INPUT_IMAGE}}", "upload": "image" } },
+  "2": { "class_type": "UpscaleModelLoader", "inputs": { "model_name": "4x-UltraSharp.pth" } },
+  "3": { "class_type": "ImageUpscaleWithModel", "inputs": { "upscale_model": ["2", 0], "image": ["1", 0] } },
+  "13": { "class_type": "ChordLoadModel", "inputs": { "ckpt_name": "chord_v1.safetensors" } },
+  "14": { "class_type": "ChordMaterialEstimation", "inputs": { "chord_model": ["13", 0], "image": ["3", 0] } }
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "games": [
+    {
+      "id": "snes_zelda_alttp",
+      "title": "The Legend of Zelda: A Link to the Past",
+      "system": "SNES",
+      "preferred_runtime": "native_triforge",
+      "fallback_core": "bsnes-hd",
+      "companion_profile": "profiles/snes_zelda_alttp_companion.json",
+      "exact_sha1": [
+        "6d4f10a8b10e10dbe624cb23cf03b88bb8252973",
+        "c0580a23952d1e0454203121a94987025f367641"
+      ],
+      "snes_internal_names": ["THE LEGEND OF ZELDA"],
+      "aliases": ["a link to the past", "zelda 3", "alttp", "link to the past"]
+    },
+    {
+      "id": "nes_zelda_1",
+      "title": "The Legend of Zelda (1986)",
+      "system": "NES",
+      "preferred_runtime": "native_triforge",
+      "fallback_core": "Mesen",
+      "companion_profile": "profiles/demo_prism_sandbox_companion.json",
+      "exact_sha1": [
+        "dab79c84934f9aa5db4e7dad390e5d0c12443fa2",
+        "4f5f12c949c74427b6902f6f040b97524089e3c6"
+      ],
+      "nes_signatures": [
+        { "mapper": 1, "prg_bytes": 131072, "chr_bytes": 0, "chr_ram": true }
+      ],
+      "aliases": ["the legend of zelda", "legend of zelda, the", "zelda 1", "legend of zelda"]
+    },
+    {
+      "id": "nes_zelda_2",
+      "title": "Zelda II: The Adventure of Link",
+      "system": "NES",
+      "preferred_runtime": "native_triforge",
+      "fallback_core": "Mesen",
+      "companion_profile": "profiles/demo_prism_sandbox_companion.json",
+      "exact_sha1": [
+        "7841c0d1f732d21536a0d47f717f676499d3b833"
+      ],
+      "nes_signatures": [
+        { "mapper": 1, "prg_bytes": 131072, "chr_bytes": 131072, "chr_ram": false },
+        { "mapper": 1, "prg_bytes": 262144, "chr_bytes": 0, "chr_ram": true }
+      ],
+      "aliases": ["zelda ii", "adventure of link", "zelda 2"]
+    },
+    {
+      "id": "snes_super_metroid",
+      "title": "Super Metroid",
+      "system": "SNES",
+      "preferred_runtime": "bsnes-hd",
+      "fallback_core": "bsnes-hd",
+      "exact_sha1": ["da957f0d63d14cb441d215462904c4fa8519c613"],
+      "snes_internal_names": ["SUPER METROID", "Super Metroid"],
+      "aliases": ["super metroid", "metroid 3"]
+    },
+    {
+      "id": "snes_chrono_trigger",
+      "title": "Chrono Trigger",
+      "system": "SNES",
+      "preferred_runtime": "bsnes-hd",
+      "fallback_core": "bsnes-hd",
+      "exact_sha1": ["de1f4f32c5286e869c18a8f9b785f0b8071054a9"],
+      "snes_internal_names": ["CHRONO TRIGGER"],
+      "aliases": ["chrono trigger"]
+    },
+    {
+      "id": "snes_super_mario_world",
+      "title": "Super Mario World",
+      "system": "SNES",
+      "preferred_runtime": "native_smw",
+      "fallback_core": "bsnes-hd",
+      "exact_sha1": ["6b47bb75d16514b6a476aa0c73a683a2a4c18765"],
+      "snes_internal_names": ["SUPER MARIOWORLD"],
+      "aliases": ["super mario world", "smw"]
+    }
+  ]
+}

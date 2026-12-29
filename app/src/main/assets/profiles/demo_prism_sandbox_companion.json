@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "game_id": "test_prism_sandbox",
+  "title": "Hyrule Bridge Sandbox — Companion",
+  "poll_rate_hz": 20,
+  "top_screen_overrides": {
+    "hide_hardware_layers": [2]
+  },
+  "safe_write_guard": {
+    "binding": "game_mode",
+    "allowed_values": [7, 9]
+  },
+  "memory_bindings": {
+    "game_mode":      { "domain": "WRAM", "addr": "0x000010", "type": "u8" },
+    "player_y":       { "domain": "WRAM", "addr": "0x000020", "type": "u16_le" },
+    "player_x":       { "domain": "WRAM", "addr": "0x000022", "type": "u16_le" },
+    "overworld_area": { "domain": "WRAM", "addr": "0x00008A", "type": "u8" },
+    "equipped_item":  { "domain": "WRAM", "addr": "0x000202", "type": "u8" },
+    "rupees":         { "domain": "WRAM", "addr": "0x00F360", "type": "u16_le" },
+    "hp_max":         { "domain": "WRAM", "addr": "0x00F36C", "type": "u8", "scale": 0.125 },
+    "hp_current":     { "domain": "WRAM", "addr": "0x00F36D", "type": "u8", "scale": 0.125 },
+    "magic":          { "domain": "WRAM", "addr": "0x00F36E", "type": "u8", "max": 128 },
+    "item_bow":       { "domain": "WRAM", "addr": "0x00F340", "type": "u8" },
+    "item_boomerang": { "domain": "WRAM", "addr": "0x00F341", "type": "u8" },
+    "item_hookshot":  { "domain": "WRAM", "addr": "0x00F342", "type": "u8" },
+    "item_bombs":     { "domain": "WRAM", "addr": "0x00F343", "type": "u8" },
+    "item_fire_rod":  { "domain": "WRAM", "addr": "0x00F345", "type": "u8" },
+    "item_lantern":   { "domain": "WRAM", "addr": "0x00F34A", "type": "u8" }
+  },
+  "quick_equip_slots": [
+    { "id": "bow",       "label": "Лук",          "owned_binding": "item_bow",       "write_value": 1 },
+    { "id": "boomerang", "label": "Бумеранг",     "owned_binding": "item_boomerang", "write_value": 2 },
+    { "id": "hookshot",  "label": "Гарпун",       "owned_binding": "item_hookshot",  "write_value": 3 },
+    { "id": "bombs",     "label": "Бомбы",        "owned_binding": "item_bombs",     "write_value": 4 },
+    { "id": "fire_rod",  "label": "Огн. жезл",    "owned_binding": "item_fire_rod",  "write_value": 6 },
+    { "id": "lantern",   "label": "Фонарь",       "owned_binding": "item_lantern",   "write_value": 11 }
+  ]
+}

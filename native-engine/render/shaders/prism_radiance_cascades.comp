@@ -1,0 +1,118 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const float TWO_PI    = 6.28318530718;
+const int   MAX_STEPS = 16;
+const uint  MAT_SOLID_OCCLUDER = 3u;
+
+layout(set = 0, binding = 0) uniform sampler2D uEmissiveMaterial;
+layout(set = 0, binding = 1) uniform sampler2D uDistanceField;
+layout(set = 0, binding = 2) uniform sampler2D uUpperCascade;
+layout(rgba16f, set = 0, binding = 3) writeonly uniform image2D uOutCascade;
+
+layout(push_constant) uniform CascadePushConstants {
+    uvec2 gridSize;
+    vec2  sceneSize;
+    vec4  ambientLight;
+    uint  cascadeIndex;
+    uint  cascadeCount;
+    float baseInterval;
+} pc;
+
+vec4 raymarchInterval(vec2 originPx, vec2 rayDir, float tStart, float tEnd) {
+    float t = tStart;
+    vec2 invScene = 1.0 / pc.sceneSize;
+
+    for (int step = 0; step < MAX_STEPS; ++step) {
+        vec2 posPx = originPx + rayDir * t;
+        if (posPx.x < 0.0 || posPx.y < 0.0 ||
+            posPx.x >= pc.sceneSize.x || posPx.y >= pc.sceneSize.y) {
+            return vec4(0.0, 0.0, 0.0, 1.0);
+        }
+
+        vec2 uv = posPx * invScene;
+        vec4 s = texture(uEmissiveMaterial, uv);
+        uint tag = uint(round(s.a * 255.0));
+
+        if (tag == MAT_SOLID_OCCLUDER) {
+            return vec4(s.rgb, 0.0);
+        }
+        if (dot(s.rgb, vec3(1.0)) > 0.02) {
+            return vec4(s.rgb, 0.0);
+        }
+
+        float dist = texture(uDistanceField, uv).r;
+        t += max(dist, 1.0);
+        if (t >= tEnd) break;
+    }
+
+    return vec4(0.0, 0.0, 0.0, 1.0);
+}
+
+vec4 sampleUpperProbe(ivec2 upperProbeCoord, uvec2 upperProbeCount,
+                      uint upperAngSide, uint baseRayIdx) {
+    ivec2 clamped = clamp(upperProbeCoord, ivec2(0), ivec2(upperProbeCount) - ivec2(1));
+    vec2 invGrid  = 1.0 / vec2(pc.gridSize);
+
+    vec4 accum = vec4(0.0);
+    for (uint k = 0u; k < 4u; ++k) {
+        uint subRay = baseRayIdx * 4u + k;
+        uvec2 subLocal = uvec2(subRay % upperAngSide, subRay / upperAngSide);
+        vec2 texelPos = vec2(uvec2(clamped) * upperAngSide + subLocal) + 0.5;
+        accum += texture(uUpperCascade, texelPos * invGrid);
+    }
+    return accum * 0.25;
+}
+
+void main() {
+    uvec2 gid = gl_GlobalInvocationID.xy;
+    if (gid.x >= pc.gridSize.x || gid.y >= pc.gridSize.y) {
+        return;
+    }
+
+    uint  angSide    = 2u << pc.cascadeIndex;
+    uvec2 probeCoord = gid / angSide;
+    uvec2 localRay   = gid % angSide;
+    uvec2 probeCount = pc.gridSize / angSide;
+
+    uint rayIdx   = localRay.y * angSide + localRay.x;
+    uint rayCount = angSide * angSide;
+
+    vec2 probeUV  = (vec2(probeCoord) + 0.5) / vec2(probeCount);
+    vec2 originPx = probeUV * pc.sceneSize;
+
+    float angle  = (float(rayIdx) + 0.5) * (TWO_PI / float(rayCount));
+    vec2  rayDir = vec2(cos(angle), sin(angle));
+
+    float tStart = (pc.cascadeIndex == 0u)
+        ? 0.0
+        : pc.baseInterval * float(1u << (2u * (pc.cascadeIndex - 1u)));
+    float tEnd   = pc.baseInterval * float(1u << (2u * pc.cascadeIndex));
+
+    vec4 localRad = raymarchInterval(originPx, rayDir, tStart, tEnd);
+    vec4 finalRad = localRad;
+
+    if (localRad.a > 0.001) {
+        if (pc.cascadeIndex + 1u < pc.cascadeCount) {
+            uint  upperAngSide    = angSide * 2u;
+            uvec2 upperProbeCount = probeCount / 2u;
+            vec2  upperPos  = (vec2(probeCoord) + 0.5) * 0.5 - 0.5;
+            ivec2 baseProbe = ivec2(floor(upperPos));
+            vec2  w         = fract(upperPos);
+
+            vec4 p00 = sampleUpperProbe(baseProbe + ivec2(0, 0), upperProbeCount, upperAngSide, rayIdx);
+            vec4 p10 = sampleUpperProbe(baseProbe + ivec2(1, 0), upperProbeCount, upperAngSide, rayIdx);
+            vec4 p01 = sampleUpperProbe(baseProbe + ivec2(0, 1), upperProbeCount, upperAngSide, rayIdx);
+            vec4 p11 = sampleUpperProbe(baseProbe + ivec2(1, 1), upperProbeCount, upperAngSide, rayIdx);
+
+            vec4 upperRad = mix(mix(p00, p10, w.x), mix(p01, p11, w.x), w.y);
+            finalRad.rgb += upperRad.rgb * localRad.a;
+            finalRad.a   *= upperRad.a;
+        } else {
+            finalRad.rgb += (pc.ambientLight.rgb * pc.ambientLight.a) * localRad.a;
+        }
+    }
+
+    imageStore(uOutCascade, ivec2(gid), finalRad);
+}

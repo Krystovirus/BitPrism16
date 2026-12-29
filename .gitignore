@@ -1,0 +1,40 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+app/.cxx/
+native-engine/build/
+local.properties
+*.iml
+.idea/
+captures/
+
+# Packages, keys, and copyrighted ROMs/saves (never commit)
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
+*.smc
+*.sfc
+*.nes
+*.srm
+*.sav
+
+# Native host test build artifacts
+*.exe
+*.dll
+*.obj
+*.pdb
+*.exp
+*.lib
+*.so
+*.o
+*.out
+
+# Generated SPIR-V binaries (rebuilt via CMake/glslc)
+app/src/main/assets/shaders/*.spv
+
+# OS noise
+.DS_Store
+Thumbs.db

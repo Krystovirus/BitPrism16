@@ -1,0 +1,72 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+const uint STAGE_SEED    = 0u;
+const uint STAGE_JUMP    = 1u;
+const uint STAGE_RESOLVE = 2u;
+
+const uint MAT_LAVA_EMISSIVE  = 2u;
+const uint MAT_SOLID_OCCLUDER = 3u;
+const uint MAT_EMISSIVE_LIGHT = 7u;
+
+layout(set = 0, binding = 0) uniform sampler2D uEmissiveMaterial;
+layout(rg16f, set = 0, binding = 1) readonly  uniform image2D uSeedIn;
+layout(rg16f, set = 0, binding = 2) writeonly uniform image2D uSeedOut;
+layout(r16f,  set = 0, binding = 3) writeonly uniform image2D uDistanceOut;
+
+layout(push_constant) uniform JfaPushConstants {
+    uvec2 size;
+    uint  stage;
+    int   stepSize;
+} pc;
+
+void main() {
+    ivec2 gid = ivec2(gl_GlobalInvocationID.xy);
+    if (gid.x >= int(pc.size.x) || gid.y >= int(pc.size.y)) {
+        return;
+    }
+
+    if (pc.stage == STAGE_SEED) {
+        vec2 uv = (vec2(gid) + 0.5) / vec2(pc.size);
+        vec4 s  = texture(uEmissiveMaterial, uv);
+        uint tag = uint(round(s.a * 255.0));
+        bool isSeed = (tag == MAT_SOLID_OCCLUDER) || (tag == MAT_LAVA_EMISSIVE) ||
+                      (tag == MAT_EMISSIVE_LIGHT) || (dot(s.rgb, vec3(1.0)) > 0.02);
+        vec2 seedCoord = isSeed ? vec2(gid) : vec2(-1.0);
+        imageStore(uSeedOut, gid, vec4(seedCoord, 0.0, 0.0));
+        return;
+    }
+
+    if (pc.stage == STAGE_JUMP) {
+        vec2  bestSeed   = vec2(-1.0);
+        float bestDistSq = 1e20;
+        vec2  curPos     = vec2(gid);
+
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                ivec2 sampleCoord = gid + ivec2(dx, dy) * pc.stepSize;
+                if (sampleCoord.x < 0 || sampleCoord.y < 0 ||
+                    sampleCoord.x >= int(pc.size.x) || sampleCoord.y >= int(pc.size.y)) {
+                    continue;
+                }
+                vec2 candidate = imageLoad(uSeedIn, sampleCoord).xy;
+                if (candidate.x < 0.0) continue;
+                vec2  diff   = candidate - curPos;
+                float distSq = dot(diff, diff);
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    bestSeed   = candidate;
+                }
+            }
+        }
+        imageStore(uSeedOut, gid, vec4(bestSeed, 0.0, 0.0));
+        return;
+    }
+
+    vec2 bestSeed = imageLoad(uSeedIn, gid).xy;
+    float dist = (bestSeed.x >= 0.0)
+        ? length(bestSeed - vec2(gid))
+        : float(max(pc.size.x, pc.size.y));
+    imageStore(uDistanceOut, gid, vec4(dist, 0.0, 0.0, 0.0));
+}

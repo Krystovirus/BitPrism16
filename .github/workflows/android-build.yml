@@ -1,0 +1,67 @@
+name: BitPrism16 Android Build & ABI v2 Audit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK r29 & CMake 3.31.6
+        run: |
+          sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" "build-tools;36.0.0" "platforms;android-35"
+
+      - name: Run host C++20 ABI v2 & BPPK unit tests
+        run: |
+          g++ -std=c++20 -O2 -fPIC -shared -Iplugin-sdk/include -Inative-engine \
+            native-engine/cores/test_plugin/test_prism_plugin.cpp -o /tmp/libtest_prism_plugin.so
+          g++ -std=c++20 -O2 -Iplugin-sdk/include -Inative-engine \
+            native-engine/tests/host_smoke_test.cpp native-engine/router/runtime_router.cpp \
+            -ldl -o /tmp/host_smoke_test
+          g++ -std=c++20 -O2 -Iplugin-sdk/include -Inative-engine \
+            native-engine/tests/pack_index_test.cpp -o /tmp/pack_index_test
+          /tmp/host_smoke_test /tmp/libtest_prism_plugin.so
+          /tmp/pack_index_test
+
+      - name: Build Android Debug APK (arm64-v8a)
+        env:
+          NDK_VERSION: "29.0.14206865"
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify APK contents & ABI v2 exported C symbols
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$APK"
+          unzip -l "$APK" | grep -E "libbitprism_engine\.so|libtest_prism_plugin\.so|\.spv"
+          TMP_DIR=$(mktemp -d)
+          unzip -q "$APK" 'lib/arm64-v8a/libtest_prism_plugin.so' -d "$TMP_DIR"
+          NM="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          SYMS=$("$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/libtest_prism_plugin.so")
+          echo "$SYMS" | grep -q " T bp_get_abi_version"
+          echo "$SYMS" | grep -q " T bp_create_runtime"
+          echo "$SYMS" | grep -q " T bp_destroy_runtime"
+          echo "Verified all 3 ABI v2 C symbols!"
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitPrism16-arm64-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
