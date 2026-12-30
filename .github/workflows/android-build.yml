@@ -3,8 +3,12 @@ name: BitPrism16 Stage 2 Android Build & ABI v2 Audit
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+
+permissions:
+  contents: write
 
 jobs:
   build-and-test:
@@ -106,3 +110,30 @@ jobs:
         with:
           name: BitPrism16-Stage2-arm64-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish GitHub Pre-release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          cp -f app/build/outputs/apk/debug/app-debug.apk BitPrism16-Stage2-arm64-debug.apk
+          cat > /tmp/release_notes.md <<'EOF'
+          ## BitPrism16 Stage 2 — Hybrid Vulkan HD-2D / PBR Engine (Pre-release)
+
+          ### Что внутри сборки (`arm64-v8a`)
+          - **Triforge Trilogy v1.10.1 NativeAOT (`libtriforge_aot_core.so` + `libtriforge_plugin.so`)**: нативное ядро для *A Link to the Past*, *The Legend of Zelda (1986)* и *Zelda II: The Adventure of Link* (включая русские переводы Chief-Net и ZELDA64RUS), 16:9 widescreen, разделение слоёв `BackgroundMain` / `Sprites` / `Foreground` / `Hud`, автоскрытие HUD на 2-м экране (`CountersAway`) и общие `.srm` сейвы.
+          - **bsnes-hd Prism PPU Z-Tap (`libbsnes_hd_plugin.so`)**: SELinux `W^X`-безопасный `libco` для Android 10–15, перехват Z-приоритетов и Color Math, переключатель ядра `⚡ NATIVE AOT ⇄ 🎛 BSNES-HD` на карточке игры.
+          - **Vulkan 1.1 Deferred PBR Compositor (`libbitprism_engine.so` + 11 SPIR-V шейдеров)**: динамический канвас до `512×240`, G-Buffer + Sobel Normals, Water SSR + Caustics, 2D JFA SDF + Radiance Cascades GI, Dual Kawase Bloom + AgX Tonemap, поддержка драйверов Turnip и `16 KB` ELF выравнивание под Android 15+.
+          - **Dual-Screen & Controls**: поддержка двухэкранных консолей (Retroid Pocket Duo / AYN Thor) и экранного стекло-геймпада.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" BitPrism16-Stage2-arm64-debug.apk --clobber
+            gh release edit "$TAG" --prerelease
+          else
+            gh release create "$TAG" BitPrism16-Stage2-arm64-debug.apk \
+              --prerelease \
+              --title "BitPrism16 $TAG (Stage 2 Pre-release)" \
+              --notes-file /tmp/release_notes.md
+          fi

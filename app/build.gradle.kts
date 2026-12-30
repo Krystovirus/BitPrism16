@@ -14,8 +14,8 @@ android {
         applicationId = "com.bitprism16"
         minSdk = 28
         targetSdk = 35
-        versionCode = 100
-        versionName = "0.1.0-mvp1"
+        versionCode = 200
+        versionName = "0.2.0-stage2"
 
         ndk {
             abiFilters += "arm64-v8a"
