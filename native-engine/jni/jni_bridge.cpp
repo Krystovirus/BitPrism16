@@ -209,6 +209,14 @@ Java_com_bitprism16_bridge_NativeEngine_nativeStopSession(JNIEnv* /*env*/, jobje
 }
 
 JNIEXPORT void JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeResetSession(JNIEnv* /*env*/, jobject /*thiz*/) {
+    std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
+    if (auto* rt = g_engine.router.getRuntime()) {
+        rt->reset();
+    }
+}
+
+JNIEXPORT void JNICALL
 Java_com_bitprism16_bridge_NativeEngine_nativeUpdateInput(
         JNIEnv* /*env*/, jobject /*thiz*/, jint buttons, jshort stickX, jshort stickY) {
     g_engine.buttons.store(static_cast<uint32_t>(buttons), std::memory_order_relaxed);

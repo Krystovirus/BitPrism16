@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "game_id": "nes_universal",
+  "title": "NES / Dendy / FDS — Prism Command Deck",
+  "layout_mode": "nes_deck",
+  "poll_rate_hz": 15,
+  "memory_bindings": {
+    "zp_00": { "domain": "WRAM", "addr": "0x0000", "type": "u8" },
+    "palette_bg": { "domain": "CGRAM", "addr": "0x0000", "type": "u8" }
+  },
+  "telemetry_badges": [],
+  "quick_equip_slots": []
+}

@@ -153,7 +153,7 @@ fun LibraryScreen(
                             modifier = Modifier.height(30.dp)
                         )
                         Text(
-                            text = "STAGE 2 • BSNES-HD + TRIFORGE AOT",
+                            text = "STAGE 3A • UNIVERSAL NES/DENDY + BSNES-HD + TRIFORGE AOT",
                             color = Color(0xFF94A3B8),
                             fontSize = 8.sp,
                             letterSpacing = 1.6.sp
@@ -281,8 +281,13 @@ private fun RomLibraryCard(
     val gameId = id.matchedGame?.id
     val title = id.matchedGame?.title ?: rom.fileName
     val supportsNativeTriforge = gameId == "snes_zelda_alttp" || gameId == "nes_zelda_1" || gameId == "nes_zelda_2"
-    val canSwitchSnesCore = (gameId == "snes_zelda_alttp")
+    val canSwitchCore = supportsNativeTriforge
     val runningNative = rom.isBuiltInDemo || (supportsNativeTriforge && !forceEmulator)
+    val mapperInfo = when {
+        id.nesMapper == -1 -> "FDS Disk System"
+        id.nesMapper != null -> "Mapper #${id.nesMapper}"
+        else -> "NES / Dendy"
+    }
     val borderBrush = if (rom.isBuiltInDemo || runningNative) PrismSpectralBrush else Brush.linearGradient(
         listOf(Color(0xFF334155), Color(0xFF1E293B))
     )
@@ -322,9 +327,10 @@ private fun RomLibraryCard(
         Text(
             text = when {
                 rom.isBuiltInDemo -> "16:9 Vulkan PBR • Water SSR • Radiance GI • WRAM"
-                canSwitchSnesCore -> if (forceEmulator) "bsnes-hd Z-Tap • Единый .srm с Triforge NativeAOT" else "Triforge NativeAOT • Единый .srm с bsnes-hd"
-                supportsNativeTriforge -> "Triforge NativeAOT • Widescreen 384×240 • Локализация RU"
+                gameId == "snes_zelda_alttp" -> if (forceEmulator) "bsnes-hd Z-Tap • Единый .srm с Triforge NativeAOT" else "Triforge NativeAOT • Единый .srm с bsnes-hd"
+                supportsNativeTriforge -> if (forceEmulator) "FCEUmm Prism Z-Tap • Smart 16:9 • Save States • $mapperInfo" else "Triforge NativeAOT • Widescreen 384×240 • Локализация RU"
                 id.system == "SNES" -> "bsnes-hd Prism PPU Z-Tap • 16:9 Widescreen • WRAM"
+                id.system == "NES" -> "FCEUmm Prism Z-Tap • Smart 16:9 • $mapperInfo"
                 else -> rom.fileName
             },
             color = Color(0xFF94A3B8),
@@ -336,9 +342,10 @@ private fun RomLibraryCard(
         Spacer(modifier = Modifier.height(2.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (canSwitchSnesCore) {
+            if (canSwitchCore) {
+                val altLabel = if (id.system == "SNES") "🎛 BSNES-HD ⇄" else "🎛 FCEUMM PRISM ⇄"
                 Text(
-                    text = if (forceEmulator) "🎛 BSNES-HD ⇄" else "⚡ NATIVE AOT ⇄",
+                    text = if (forceEmulator) altLabel else "⚡ NATIVE AOT ⇄",
                     color = if (forceEmulator) PrismAmber else PrismCyan,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -355,13 +362,14 @@ private fun RomLibraryCard(
                         rom.isBuiltInDemo -> "NATIVE DEMO"
                         runningNative -> "⚡ TRIFORGE AOT"
                         id.system == "SNES" -> "🎛 BSNES-HD"
+                        id.system == "NES" -> "🎛 FCEUMM PRISM"
                         else -> id.matchedGame?.fallbackCore ?: "CORE"
                     },
                     color = if (runningNative) PrismCyan else PrismAmber
                 )
             }
             PrismBadge(text = "VULKAN UHD", color = PrismAmber)
-            if (id.matchedGame?.companionProfile != null || rom.isBuiltInDemo) {
+            if (id.matchedGame?.companionProfile != null || id.system == "NES" || rom.isBuiltInDemo) {
                 PrismBadge(text = "2-SCREEN", color = PrismMagenta)
             }
         }

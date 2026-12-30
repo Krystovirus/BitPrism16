@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "game_id": "nes_smb3",
+  "title": "Super Mario Bros. 3 — Companion Deck",
+  "layout_mode": "nes_deck",
+  "poll_rate_hz": 20,
+  "memory_bindings": {
+    "lives":   { "domain": "WRAM", "addr": "0x0736", "type": "u8" },
+    "coins":   { "domain": "WRAM", "addr": "0x075D", "type": "u8" },
+    "world":   { "domain": "WRAM", "addr": "0x0727", "type": "u8" },
+    "powerup": { "domain": "WRAM", "addr": "0x00ED", "type": "u8" }
+  },
+  "telemetry_badges": [
+    { "key": "lives",   "label": "ЖИЗНИ",  "icon": "♥", "offset": 0 },
+    { "key": "coins",   "label": "МОНЕТЫ", "icon": "●", "offset": 0 },
+    { "key": "world",   "label": "МИР",    "icon": "★", "offset": 1 },
+    { "key": "powerup", "label": "КОСТЮМ", "icon": "⚡", "offset": 0 }
+  ],
+  "quick_equip_slots": []
+}

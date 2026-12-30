@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "games": [
     {
       "id": "snes_zelda_alttp",
@@ -20,7 +20,7 @@
       "title": "The Legend of Zelda (1986)",
       "system": "NES",
       "preferred_runtime": "native_triforge",
-      "fallback_core": "Mesen",
+      "fallback_core": "fceumm_prism",
       "companion_profile": "profiles/nes_zelda_1_companion.json",
       "exact_sha1": [
         "dab79c84934f9aa5db4e7dad390e5d0c12443fa2",
@@ -36,7 +36,7 @@
       "title": "Zelda II: The Adventure of Link",
       "system": "NES",
       "preferred_runtime": "native_triforge",
-      "fallback_core": "Mesen",
+      "fallback_core": "fceumm_prism",
       "companion_profile": "profiles/nes_zelda_2_companion.json",
       "exact_sha1": [
         "7841c0d1f732d21536a0d47f717f676499d3b833"
@@ -46,6 +46,130 @@
         { "mapper": 1, "prg_bytes": 262144, "chr_bytes": 0, "chr_ram": true }
       ],
       "aliases": ["zelda ii", "adventure of link", "zelda 2"]
+    },
+    {
+      "id": "nes_smb3",
+      "title": "Super Mario Bros. 3",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_smb3_companion.json",
+      "nes_signatures": [
+        { "mapper": 4, "prg_bytes": 262144, "chr_bytes": 131072, "chr_ram": false }
+      ],
+      "aliases": ["super mario bros 3", "super mario 3", "smb3", "марио 3", "супер марио 3"]
+    },
+    {
+      "id": "nes_smb1",
+      "title": "Super Mario Bros.",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_smb1_companion.json",
+      "nes_signatures": [
+        { "mapper": 0, "prg_bytes": 32768, "chr_bytes": 8192, "chr_ram": false }
+      ],
+      "aliases": ["super mario bros", "smb1", "супер марио", "марио"]
+    },
+    {
+      "id": "nes_contra",
+      "title": "Contra",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_contra_companion.json",
+      "nes_signatures": [
+        { "mapper": 2, "prg_bytes": 131072, "chr_bytes": 0, "chr_ram": true },
+        { "mapper": 23, "prg_bytes": 131072, "chr_bytes": 131072, "chr_ram": false }
+      ],
+      "aliases": ["contra", "probotector", "gryzor", "контра"]
+    },
+    {
+      "id": "nes_castlevania",
+      "title": "Castlevania",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_castlevania_companion.json",
+      "nes_signatures": [
+        { "mapper": 2, "prg_bytes": 131072, "chr_bytes": 0, "chr_ram": true }
+      ],
+      "aliases": ["castlevania", "akumajou dracula", "кастлвания", "кастлевания"]
+    },
+    {
+      "id": "nes_battle_city",
+      "title": "Battle City (Танчики)",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_battle_city_companion.json",
+      "nes_signatures": [
+        { "mapper": 0, "prg_bytes": 16384, "chr_bytes": 8192, "chr_ram": false }
+      ],
+      "aliases": ["battle city", "tank 1990", "танчики", "баттл сити"]
+    },
+    {
+      "id": "nes_ducktales",
+      "title": "DuckTales",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["ducktales", "duck tales", "утиные истории"]
+    },
+    {
+      "id": "nes_chip_dale",
+      "title": "Chip 'n Dale: Rescue Rangers",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["chip n dale", "chip dale", "rescue rangers", "чип и дейл"]
+    },
+    {
+      "id": "nes_darkwing_duck",
+      "title": "Darkwing Duck",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["darkwing duck", "черный плащ", "чёрный плащ"]
+    },
+    {
+      "id": "nes_tmnt3",
+      "title": "Teenage Mutant Ninja Turtles III",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["ninja turtles", "tmnt", "черепашки ниндзя", "черепашки"]
+    },
+    {
+      "id": "nes_battletoads",
+      "title": "Battletoads",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["battletoads", "боевые жабы"]
+    },
+    {
+      "id": "nes_megaman2",
+      "title": "Mega Man 2",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["mega man 2", "megaman 2", "rockman 2", "мегамен"]
+    },
+    {
+      "id": "nes_ninja_gaiden",
+      "title": "Ninja Gaiden",
+      "system": "NES",
+      "preferred_runtime": "fceumm_prism",
+      "fallback_core": "fceumm_prism",
+      "companion_profile": "profiles/nes_universal_companion.json",
+      "aliases": ["ninja gaiden", "shadow warriors", "ryukenden", "ниндзя гайден"]
     },
     {
       "id": "snes_super_metroid",

@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -26,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bitprism16.R
@@ -37,6 +41,7 @@ import com.bitprism16.ui.theme.PrismMagenta
 import com.bitprism16.ui.theme.PrismObsidian
 
 data class OverlayState(
+    val graphicsStyle: String = "uhd_3d", // classic | modern | modern_hd | uhd_3d
     val preset: String = "ultra",
     val pbrNormals: Boolean = true,
     val radianceGi: Boolean = true,
@@ -44,6 +49,13 @@ data class OverlayState(
     val hideHud: Boolean = false,
     val audioMuted: Boolean = false,
     val touchControls: Boolean = true,
+    val widescreenMode: String = "auto",  // auto | extended | 4_3
+    val nesRegion: String = "auto",       // auto | ntsc | dendy | pal
+    val isNesSession: Boolean = false,
+    val isFdsDisk: Boolean = false,
+    val supportsSaveStates: Boolean = false,
+    val romTitle: String = "BitPrism16",
+    val statusMessage: String = "",
     val activeCoreLabel: String = "BitPrism Core",
     val driverLabel: String = "System Vulkan",
     val dualScreenActive: Boolean = false
@@ -52,28 +64,37 @@ data class OverlayState(
 @Composable
 fun GameOverlayMenu(
     state: OverlayState,
-    onSelectPreset: (String) -> Unit,
+    onSelectGraphicsStyle: (String) -> Unit,
+    onSelectWidescreenMode: (String) -> Unit,
+    onSelectNesRegion: (String) -> Unit,
     onTogglePbr: (Boolean) -> Unit,
     onToggleGi: (Boolean) -> Unit,
     onToggleWater: (Boolean) -> Unit,
     onToggleHideHud: (Boolean) -> Unit,
     onToggleAudioMuted: (Boolean) -> Unit,
     onToggleTouchControls: (Boolean) -> Unit,
+    onSaveStateSlot: (Int) -> Unit,
+    onLoadStateSlot: (Int) -> Unit,
+    onFlipFdsDisk: () -> Unit,
+    onResetGame: () -> Unit,
     onClose: () -> Unit,
     onExitGame: () -> Unit
 ) {
+    val scroll = rememberScrollState()
+
     Column(
         modifier = Modifier
-            .width(320.dp)
+            .width(340.dp)
             .fillMaxHeight()
-            .background(PrismObsidian.copy(alpha = 0.88f))
+            .background(PrismObsidian.copy(alpha = 0.90f))
             .border(
                 width = 1.dp,
                 brush = Brush.verticalGradient(listOf(PrismCyan, PrismIndigo, PrismMagenta, PrismAmber)),
                 shape = RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
             )
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(14.dp)
+            .verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -111,45 +132,154 @@ fun GameOverlayMenu(
             )
         }
 
-        // Preset selector: Pure / Balanced / Prism Ultra
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF111827))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf("pure" to "Pure", "balanced" to "Balanced", "ultra" to "Prism Ultra").forEach { (key, label) ->
-                val active = state.preset == key
-                Text(
-                    text = label,
-                    color = if (active) Color.White else Color(0xFF94A3B8),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            if (active) Brush.horizontalGradient(listOf(PrismCyan.copy(alpha = 0.35f), PrismMagenta.copy(alpha = 0.30f)))
-                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-                        )
-                        .border(1.dp, if (active) PrismCyan else Color.Transparent, RoundedCornerShape(7.dp))
-                        .clickable { onSelectPreset(key) }
-                        .padding(vertical = 7.dp),
-                    maxLines = 1
-                )
+        // 1-row quick switcher: Classic / Modern / Modern HD / UHD 3D
+        SectionLabel("РЕЖИМ ГРАФИКИ")
+        SegmentedRow(
+            items = listOf(
+                "classic"   to "Classic",
+                "modern"    to "Modern",
+                "modern_hd" to "Modern HD",
+                "uhd_3d"    to "UHD 3D"
+            ),
+            selectedKey = state.graphicsStyle,
+            accent = PrismCyan,
+            onSelect = onSelectGraphicsStyle
+        )
+
+        if (state.isNesSession) {
+            SectionLabel("ФОРМАТ 16:9 / WIDESCREEN")
+            SegmentedRow(
+                items = listOf(
+                    "auto"     to "Smart 16:9",
+                    "extended" to "Full 16:9",
+                    "4_3"      to "4:3"
+                ),
+                selectedKey = state.widescreenMode,
+                accent = PrismAmber,
+                onSelect = onSelectWidescreenMode
+            )
+
+            SectionLabel("РЕГИОН / ТАЙМИНГ (DENDY / NTSC / PAL)")
+            SegmentedRow(
+                items = listOf(
+                    "auto"  to "Auto",
+                    "ntsc"  to "NTSC",
+                    "dendy" to "Dendy",
+                    "pal"   to "PAL"
+                ),
+                selectedKey = state.nesRegion,
+                accent = PrismEmerald,
+                onSelect = onSelectNesRegion
+            )
+        }
+
+        if (state.supportsSaveStates) {
+            SectionLabel("БЫСТРЫЕ СОХРАНЕНИЯ (SLOTS 1–3)")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                (1..3).forEach { slot ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0F172A))
+                            .border(1.dp, PrismIndigo.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("SLOT $slot", color = Color(0xFF94A3B8), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "SAVE",
+                                color = PrismCyan,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(PrismCyan.copy(alpha = 0.16f))
+                                    .clickable { onSaveStateSlot(slot) }
+                                    .padding(vertical = 4.dp)
+                            )
+                            Text(
+                                text = "LOAD",
+                                color = PrismAmber,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(PrismAmber.copy(alpha = 0.16f))
+                                    .clickable { onLoadStateSlot(slot) }
+                                    .padding(vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        if (state.statusMessage.isNotBlank()) {
+            Text(
+                text = state.statusMessage,
+                color = PrismEmerald,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         OverlayToggle("UHD PBR Auto-Normals", state.pbrNormals, onTogglePbr)
         OverlayToggle("2D Radiance Cascades GI", state.radianceGi, onToggleGi)
         OverlayToggle("Water SSR Reflections", state.waterSsr, onToggleWater)
-        OverlayToggle("Hide Top HUD (BG3)", state.hideHud, onToggleHideHud)
+        OverlayToggle("Скрыть HUD (2-й экран)", state.hideHud, onToggleHideHud)
         OverlayToggle("Сенсорный геймпад", state.touchControls, onToggleTouchControls)
-        OverlayToggle("Mute AAudio Synth", state.audioMuted, onToggleAudioMuted)
+        OverlayToggle("Выключить звук (AAudio)", state.audioMuted, onToggleAudioMuted)
 
-        Spacer(modifier = Modifier.weight(1f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (state.isFdsDisk || state.isNesSession) {
+                Text(
+                    text = "⇄ FDS Диск",
+                    color = PrismMagenta,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PrismMagenta.copy(alpha = 0.14f))
+                        .border(1.dp, PrismMagenta.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .clickable { onFlipFdsDisk() }
+                        .padding(vertical = 7.dp)
+                )
+            }
+            Text(
+                text = "↻ Сброс",
+                color = PrismCyan,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(PrismCyan.copy(alpha = 0.14f))
+                    .border(1.dp, PrismCyan.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .clickable { onResetGame() }
+                    .padding(vertical = 7.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
 
         Column(
             modifier = Modifier
@@ -157,7 +287,7 @@ fun GameOverlayMenu(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF0F172A))
                 .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text("Core: ${state.activeCoreLabel}", color = PrismAmber, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("GPU: ${state.driverLabel}", color = PrismCyan, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
@@ -173,6 +303,7 @@ fun GameOverlayMenu(
             color = Color(0xFFFCA5A5),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
@@ -185,13 +316,63 @@ fun GameOverlayMenu(
 }
 
 @Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        color = Color(0xFF94A3B8),
+        fontSize = 9.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 1.sp
+    )
+}
+
+@Composable
+private fun SegmentedRow(
+    items: List<Pair<String, String>>,
+    selectedKey: String,
+    accent: Color,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF111827))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        items.forEach { (key, label) ->
+            val active = selectedKey == key
+            Text(
+                text = label,
+                color = if (active) Color.White else Color(0xFF94A3B8),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(
+                        if (active) Brush.horizontalGradient(listOf(accent.copy(alpha = 0.36f), PrismIndigo.copy(alpha = 0.30f)))
+                        else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                    )
+                    .border(1.dp, if (active) accent else Color.Transparent, RoundedCornerShape(7.dp))
+                    .clickable { onSelect(key) }
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun OverlayToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFF111827).copy(alpha = 0.72f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

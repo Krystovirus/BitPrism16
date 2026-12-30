@@ -50,6 +50,7 @@ object NativeEngine {
     ): Boolean = nativeLaunchSession(pluginSoPath, romBytes, romPath, saveDir, dualScreenActive)
 
     fun stopSession() = nativeStopSession()
+    fun resetSession() = nativeResetSession()
     fun updateInput(buttons: Int, stickX: Short = 0, stickY: Short = 0) = nativeUpdateInput(buttons, stickX, stickY)
     fun setOption(key: String, value: String) = nativeSetOption(key, value)
     fun readMemory(domain: Int, address: Int, size: Int): ByteArray? = nativeReadMemory(domain, address, size)
@@ -80,6 +81,7 @@ object NativeEngine {
     ): Boolean
 
     private external fun nativeStopSession()
+    private external fun nativeResetSession()
     private external fun nativeUpdateInput(buttons: Int, stickX: Short, stickY: Short)
     private external fun nativeSetOption(key: String, value: String)
     private external fun nativeReadMemory(domain: Int, address: Int, size: Int): ByteArray?

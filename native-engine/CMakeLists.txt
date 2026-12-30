@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BITPRISM_BUILD_TEST_PLUGIN "Build TestPrismRuntime ABI v2 plugin (.so)" ON)
 option(BITPRISM_BUILD_BSNES_HD "Build real bsnes-hd ABI v2 plugin (.so)" ON)
+option(BITPRISM_BUILD_FCEUMM "Build universal NES/Dendy/FDS FCEUmm Prism ABI v2 plugin (.so)" ON)
 option(BITPRISM_BUILD_TRIFORGE_PLUGIN "Build Triforge NativeAOT ABI v2 wrapper plugin (.so)" ON)
 
 set(PLUGIN_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../plugin-sdk/include")
@@ -110,6 +111,11 @@ endif()
 # --- Real bsnes-hd ABI v2 plugin (SNES + Widescreen + Prism PPU Z-Tap) ---
 if(BITPRISM_BUILD_BSNES_HD)
     add_subdirectory(cores/bsnes_hd_adapter)
+endif()
+
+# --- Universal NES / Famicom / Dendy / FDS ABI v2 plugin (FCEUmm + Prism PPU Z-Tap) ---
+if(BITPRISM_BUILD_FCEUMM)
+    add_subdirectory(cores/fceumm_adapter)
 endif()
 
 # --- Triforge NativeAOT ABI v2 plugin wrapper (ALttP + Zelda 1 + Zelda 2) ---

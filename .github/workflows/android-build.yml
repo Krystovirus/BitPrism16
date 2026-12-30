@@ -1,4 +1,4 @@
-name: BitPrism16 Stage 2 Android Build & ABI v2 Audit
+name: BitPrism16 Stage 3A Android Build & ABI v2 Audit
 
 on:
   push:
@@ -49,8 +49,12 @@ jobs:
             "ndk;29.0.14206865" \
             "cmake;3.31.6"
 
-      - name: Run host C++20 ABI v2 & BPPK unit tests
+      - name: Run host C++20 ABI v2, BPPK & Universal NES/Dendy tests
         run: |
+          set -euo pipefail
+          CMAKE_BIN="$ANDROID_HOME/cmake/3.31.6/bin/cmake"
+          NINJA_BIN="$ANDROID_HOME/cmake/3.31.6/bin/ninja"
+
           g++ -std=c++20 -O2 -fPIC -shared -Iplugin-sdk/include -Inative-engine \
             native-engine/cores/test_plugin/test_prism_plugin.cpp -o /tmp/libtest_prism_plugin.so
           g++ -std=c++20 -O2 -Iplugin-sdk/include -Inative-engine \
@@ -60,6 +64,14 @@ jobs:
             native-engine/tests/pack_index_test.cpp -o /tmp/pack_index_test
           /tmp/host_smoke_test /tmp/libtest_prism_plugin.so
           /tmp/pack_index_test
+
+          "$CMAKE_BIN" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" -DCMAKE_BUILD_TYPE=Release \
+            -S native-engine/cores/fceumm_adapter -B /tmp/fceumm_host_build
+          "$CMAKE_BIN" --build /tmp/fceumm_host_build
+          g++ -std=c++20 -O2 -Iplugin-sdk/include -Inative-engine \
+            native-engine/tests/nes_universal_smoke_test.cpp native-engine/router/runtime_router.cpp \
+            -ldl -o /tmp/nes_universal_smoke_test
+          /tmp/nes_universal_smoke_test /tmp/fceumm_host_build/libfceumm_prism_plugin.so
 
       - name: Cross-compile Triforge Trilogy NativeAOT core (linux-bionic-arm64)
         env:
@@ -88,15 +100,29 @@ jobs:
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
-          unzip -l "$APK" | grep -E "libbitprism_engine\.so|libtest_prism_plugin\.so|libbsnes_hd_plugin\.so|libtriforge_plugin\.so|libtriforge_aot_core\.so|\.spv"
+          unzip -l "$APK" > /tmp/apk_list.txt
+          for ITEM in libbitprism_engine.so libtest_prism_plugin.so libbsnes_hd_plugin.so libfceumm_prism_plugin.so libtriforge_plugin.so libtriforge_aot_core.so nes_universal_companion.json nes_smb1_companion.json; do
+            grep -q "$ITEM" /tmp/apk_list.txt
+            echo "Found in APK: $ITEM"
+          done
           TMP_DIR=$(mktemp -d)
           unzip -q "$APK" 'lib/arm64-v8a/*.so' -d "$TMP_DIR"
           NM="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          for PLUGIN in libtest_prism_plugin.so libbsnes_hd_plugin.so libtriforge_plugin.so; do
+          READELF="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for PLUGIN in libtest_prism_plugin.so libbsnes_hd_plugin.so libfceumm_prism_plugin.so libtriforge_plugin.so; do
             "$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/$PLUGIN" > "$TMP_DIR/syms.txt"
             grep -q " T bp_get_abi_version" "$TMP_DIR/syms.txt"
             grep -q " T bp_create_runtime" "$TMP_DIR/syms.txt"
             grep -q " T bp_destroy_runtime" "$TMP_DIR/syms.txt"
+            if [[ "$PLUGIN" == "libfceumm_prism_plugin.so" ]]; then
+              if grep -q " T retro_run" "$TMP_DIR/syms.txt"; then
+                echo "::error::retro_run leaked into exported symbols of $PLUGIN!"
+                exit 1
+              fi
+              "$READELF" -l "$TMP_DIR/lib/arm64-v8a/$PLUGIN" > "$TMP_DIR/phdrs.txt"
+              grep -q "0x4000" "$TMP_DIR/phdrs.txt"
+              echo "Verified 16 KB ELF alignment & hidden libretro symbols in $PLUGIN!"
+            fi
             echo "Verified ABI v2 symbols in $PLUGIN!"
           done
           "$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/libtriforge_aot_core.so" > "$TMP_DIR/aot_syms.txt"
@@ -108,7 +134,7 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: BitPrism16-Stage2-arm64-debug-apk
+          name: BitPrism16-Stage3A-arm64-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Pre-release (on v* tag)
@@ -118,22 +144,23 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          cp -f app/build/outputs/apk/debug/app-debug.apk BitPrism16-Stage2-arm64-debug.apk
+          ASSET="BitPrism16-${TAG}-arm64-debug.apk"
+          cp -f app/build/outputs/apk/debug/app-debug.apk "$ASSET"
           cat > /tmp/release_notes.md <<'EOF'
-          ## BitPrism16 Stage 2 — Hybrid Vulkan HD-2D / PBR Engine (Pre-release)
+          ## BitPrism16 Stage 3A — Universal NES / Dendy / FDS + Hybrid Vulkan HD-2D Engine (Pre-release)
 
-          ### Что внутри сборки (`arm64-v8a`)
-          - **Triforge Trilogy v1.10.1 NativeAOT (`libtriforge_aot_core.so` + `libtriforge_plugin.so`)**: нативное ядро для *A Link to the Past*, *The Legend of Zelda (1986)* и *Zelda II: The Adventure of Link* (включая русские переводы Chief-Net и ZELDA64RUS), 16:9 widescreen, разделение слоёв `BackgroundMain` / `Sprites` / `Foreground` / `Hud`, автоскрытие HUD на 2-м экране (`CountersAway`) и общие `.srm` сейвы.
-          - **bsnes-hd Prism PPU Z-Tap (`libbsnes_hd_plugin.so`)**: SELinux `W^X`-безопасный `libco` для Android 10–15, перехват Z-приоритетов и Color Math, переключатель ядра `⚡ NATIVE AOT ⇄ 🎛 BSNES-HD` на карточке игры.
-          - **Vulkan 1.1 Deferred PBR Compositor (`libbitprism_engine.so` + 11 SPIR-V шейдеров)**: динамический канвас до `512×240`, G-Buffer + Sobel Normals, Water SSR + Caustics, 2D JFA SDF + Radiance Cascades GI, Dual Kawase Bloom + AgX Tonemap, поддержка драйверов Turnip и `16 KB` ELF выравнивание под Android 15+.
-          - **Dual-Screen & Controls**: поддержка двухэкранных консолей (Retroid Pocket Duo / AYN Thor) и экранного стекло-геймпада.
+          ### Что нового в Stage 3A (`arm64-v8a`)
+          - **Универсальное ядро NES / Famicom / Dendy / FDS (`libfceumm_prism_plugin.so`)**: чистый сабмодуль `libretro-fceumm` (`250+` мапперов: NROM, MMC1–MMC5, UxROM, CNROM, VRC1–7, Sunsoft, Namco 163, Dendy многоигровки, UNIF, NES 2.0, FDS `.fds`) — запускает *Super Mario Bros. 1–3*, *Contra*, *Castlevania*, *Battle City (Танчики)*, *DuckTales*, *Chip 'n Dale*, *Darkwing Duck*, *TMNT*, *Ninja Gaiden*, *Mega Man*, русские переводы и хаки без ограничения 8 спрайтов в строке.
+          - **Smart 16:9 Widescreen (`384×240`) + Prism PPU Z-Tap**: перехват `ResetRL`/`PictureDone` на каждой строке развёртки — реальная расширенная геометрия из неймтейблов и живых CHR-банков на играх с вертикальным/4-экранным зеркалированием, автоцентрирование с тёмными обсидиановыми полями на одноэкранных аренах (*Battle City / Танчики*), автоотделение верхнего/нижнего HUD-сплита (Sprite-0 / MMC3) и динамический свет `PointLight2D` от снарядов/огня.
+          - **Единый 1-строчный переключатель графики и 2-экранный пульт Command Deck**: `Classic / Modern / Modern HD / UHD 3D`, `Smart 16:9 / Full 16:9 / 4:3`, `Auto / NTSC / Dendy 50Hz / PAL`, быстрые сохранения `SLOT 1–3`, переключение стороны диска `FDS` и `RESET` прямо на 2-м экране (и в Prism Overlay), плюс живые WRAM-профили для *SMB1*, *SMB3*, *Contra*, *Castlevania* и *Battle City*.
+          - **Triforge Trilogy v1.10.1 NativeAOT (`libtriforge_aot_core.so` + `libtriforge_plugin.so`) & bsnes-hd (`libbsnes_hd_plugin.so`)**: переключатель ядра `⚡ NATIVE AOT ⇄ 🎛 FCEUMM PRISM` (для Zelda 1/2) и `⚡ NATIVE AOT ⇄ 🎛 BSNES-HD` (для ALttP), 11 SPIR-V шейдеров Vulkan 1.1 PBR / Water SSR / 2D Radiance Cascades GI, поддержка драйверов Turnip и `16 KB` ELF выравнивание под Android 15+.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" BitPrism16-Stage2-arm64-debug.apk --clobber
-            gh release edit "$TAG" --prerelease
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --prerelease --notes-file /tmp/release_notes.md
           else
-            gh release create "$TAG" BitPrism16-Stage2-arm64-debug.apk \
+            gh release create "$TAG" "$ASSET" \
               --prerelease \
-              --title "BitPrism16 $TAG (Stage 2 Pre-release)" \
+              --title "BitPrism16 $TAG (Stage 3A Universal NES/Dendy Pre-release)" \
               --notes-file /tmp/release_notes.md
           fi

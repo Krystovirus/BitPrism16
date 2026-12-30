@@ -56,11 +56,19 @@ class RomIdentifier(private val entries: List<GameDbEntry>) {
 
     fun identify(fileName: String, rawBytes: ByteArray): RomIdentification {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        val isNes = (ext == "nes") || (rawBytes.size >= 16 &&
+        val hasInesMagic = rawBytes.size >= 16 &&
             rawBytes[0] == 0x4E.toByte() && rawBytes[1] == 0x45.toByte() &&
-            rawBytes[2] == 0x53.toByte() && rawBytes[3] == 0x1A.toByte())
+            rawBytes[2] == 0x53.toByte() && rawBytes[3] == 0x1A.toByte()
+        val hasFdsMagic = (rawBytes.size >= 16 &&
+            rawBytes[0] == 0x46.toByte() && rawBytes[1] == 0x44.toByte() &&
+            rawBytes[2] == 0x53.toByte() && rawBytes[3] == 0x1A.toByte()) ||
+            (rawBytes.size >= 15 && String(rawBytes, 1, 14, Charsets.US_ASCII) == "*NINTENDO-HVC*")
+        val hasUnifMagic = rawBytes.size >= 4 &&
+            rawBytes[0] == 0x55.toByte() && rawBytes[1] == 0x4E.toByte() &&
+            rawBytes[2] == 0x49.toByte() && rawBytes[3] == 0x46.toByte()
+        val isNes = (ext in setOf("nes", "fds", "unf", "unif")) || hasInesMagic || hasFdsMagic || hasUnifMagic
 
-        return if (isNes) identifyNes(fileName, rawBytes) else identifySnes(fileName, rawBytes)
+        return if (isNes) identifyNes(fileName, rawBytes, hasFdsMagic || ext == "fds") else identifySnes(fileName, rawBytes)
     }
 
     private fun identifySnes(fileName: String, raw: ByteArray): RomIdentification {
@@ -98,23 +106,44 @@ class RomIdentifier(private val entries: List<GameDbEntry>) {
         )
     }
 
-    private fun identifyNes(fileName: String, raw: ByteArray): RomIdentification {
+    private fun identifyNes(fileName: String, raw: ByteArray, isFds: Boolean): RomIdentification {
         val hasInes = raw.size >= 16 &&
             raw[0] == 0x4E.toByte() && raw[1] == 0x45.toByte() &&
             raw[2] == 0x53.toByte() && raw[3] == 0x1A.toByte()
 
         val hasTrainer = hasInes && ((raw[6].toInt() and 0x04) != 0)
-        val headerSize = (if (hasInes) 16 else 0) + (if (hasTrainer) 512 else 0)
+        val hasFdsHeader = isFds && raw.size >= 16 &&
+            raw[0] == 0x46.toByte() && raw[1] == 0x44.toByte() &&
+            raw[2] == 0x53.toByte() && raw[3] == 0x1A.toByte()
+        val headerSize = when {
+            hasInes -> 16 + (if (hasTrainer) 512 else 0)
+            hasFdsHeader -> 16
+            else -> 0
+        }
         val payloadLen = (raw.size - headerSize).coerceAtLeast(0)
         val sha1 = sha1Hex(raw, headerSize, payloadLen)
 
-        val prgBanks = if (hasInes) (raw[4].toInt() and 0xFF) else 0
-        val chrBanks = if (hasInes) (raw[5].toInt() and 0xFF) else 0
+        val isNes2 = hasInes && ((raw[7].toInt() and 0x0C) == 0x08)
+        val prgBanks = if (hasInes) {
+            val low = raw[4].toInt() and 0xFF
+            val hi = if (isNes2) ((raw[9].toInt() and 0x0F) shl 8) else 0
+            low or hi
+        } else 0
+        val chrBanks = if (hasInes) {
+            val low = raw[5].toInt() and 0xFF
+            val hi = if (isNes2) ((raw[9].toInt() and 0xF0) shl 4) else 0
+            low or hi
+        } else 0
         val prgBytes = prgBanks * 16384
         val chrBytes = chrBanks * 8192
-        val mapper = if (hasInes) {
-            ((raw[6].toInt() and 0xF0) ushr 4) or (raw[7].toInt() and 0xF0)
-        } else null
+        val mapper = when {
+            hasInes -> {
+                val low8 = ((raw[6].toInt() and 0xF0) ushr 4) or (raw[7].toInt() and 0xF0)
+                if (isNes2) low8 or ((raw[8].toInt() and 0x0F) shl 8) else low8
+            }
+            isFds -> -1 // Famicom Disk System marker
+            else -> null
+        }
         val prgSha1 = if (hasInes && prgBytes > 0 && headerSize + prgBytes <= raw.size) {
             sha1Hex(raw, headerSize, prgBytes)
         } else null

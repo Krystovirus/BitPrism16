@@ -19,7 +19,7 @@ class RomFolderScanner(
     private val context: Context,
     private val identifier: RomIdentifier
 ) {
-    private val supportedExts = setOf("smc", "sfc", "nes")
+    private val supportedExts = setOf("smc", "sfc", "nes", "fds", "unf", "unif")
 
     suspend fun scanTree(treeUri: Uri): List<ScannedRom> = withContext(Dispatchers.IO) {
         val results = mutableListOf<ScannedRom>()

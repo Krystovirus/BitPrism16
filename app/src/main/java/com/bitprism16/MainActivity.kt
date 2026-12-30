@@ -81,14 +81,20 @@ class MainActivity : ComponentActivity() {
                             rom.isBuiltInDemo -> "libtest_prism_plugin.so"
                             isTriforgeGame && !forceEmulator -> "libtriforge_plugin.so"
                             rom.identification.system == "SNES" -> "libbsnes_hd_plugin.so"
-                            else -> "libtriforge_plugin.so"
+                            else -> "libfceumm_prism_plugin.so"
+                        }
+                        val defaultCompanion = if (rom.identification.system == "NES") {
+                            "profiles/nes_universal_companion.json"
+                        } else {
+                            "profiles/demo_prism_sandbox_companion.json"
                         }
                         val intent = Intent(this, GameActivity::class.java).apply {
                             putExtra("rom_title", rom.identification.matchedGame?.title ?: rom.fileName)
+                            putExtra("rom_file_name", rom.fileName)
                             putExtra("rom_uri", rom.uri?.toString() ?: "")
                             putExtra("rom_system", rom.identification.system)
                             putExtra("plugin_so_name", pluginSoName)
-                            putExtra("companion_profile", rom.identification.matchedGame?.companionProfile ?: "profiles/demo_prism_sandbox_companion.json")
+                            putExtra("companion_profile", rom.identification.matchedGame?.companionProfile ?: defaultCompanion)
                         }
                         startActivity(intent)
                     }

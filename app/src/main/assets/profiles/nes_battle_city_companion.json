@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "game_id": "nes_battle_city",
+  "title": "Battle City (Танчики) — Companion Deck",
+  "layout_mode": "nes_deck",
+  "poll_rate_hz": 20,
+  "memory_bindings": {
+    "p1_lives":     { "domain": "WRAM", "addr": "0x0051", "type": "u8" },
+    "stage":        { "domain": "WRAM", "addr": "0x0085", "type": "u8" },
+    "enemies_left": { "domain": "WRAM", "addr": "0x0080", "type": "u8" },
+    "tank_rank":    { "domain": "WRAM", "addr": "0x0065", "type": "u8" }
+  },
+  "telemetry_badges": [
+    { "key": "p1_lives",     "label": "ЖИЗНИ P1", "icon": "♥", "offset": 0 },
+    { "key": "stage",        "label": "РАУНД",    "icon": "⚑", "offset": 0 },
+    { "key": "enemies_left", "label": "ВРАГИ",    "icon": "◈", "offset": 0 },
+    { "key": "tank_rank",    "label": "БРОНЯ",    "icon": "★", "offset": 0 }
+  ],
+  "quick_equip_slots": []
+}
