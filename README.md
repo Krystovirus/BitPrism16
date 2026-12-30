@@ -1,9 +1,5 @@
 <p align="center">
-  <img src="docs/branding/bitprism16_hero_banner.png" alt="BITPRISM — RETRO TO ULTRA" width="100%" />
-</p>
-
-<p align="center">
-  <img src="docs/branding/bitprism16_app_icon.png" alt="BitPrism16 App Icon" width="84" />
+  <img src="docs/branding/bitprism16_hero_banner.png" alt="BITPRISM — RETRO TO ULTRA" width="680" />
 </p>
 
 # BitPrism16 — RETRO TO ULTRA (Stage 2 Hybrid Engine)

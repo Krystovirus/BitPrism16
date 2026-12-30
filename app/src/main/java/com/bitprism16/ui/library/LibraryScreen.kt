@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -221,6 +222,37 @@ fun LibraryScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.weight(1f)
             ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF05070E))
+                            .border(1.dp, PrismSpectralBrush, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.bitprism_hero_banner),
+                            contentDescription = "BITPRISM — RETRO TO ULTRA",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0.0f to Color(0xFF05070E).copy(alpha = 0.72f),
+                                        0.16f to Color.Transparent,
+                                        0.84f to Color.Transparent,
+                                        1.0f to Color(0xFF05070E).copy(alpha = 0.72f)
+                                    )
+                                )
+                        )
+                    }
+                }
+
                 items(filtered) { rom ->
                     val key = rom.uri?.toString() ?: rom.fileName
                     val forceEmu = useEmulatorOverride[key] == true
