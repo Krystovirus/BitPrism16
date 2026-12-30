@@ -46,6 +46,7 @@ if [[ -n "$BIONIC_PKG" && -n "$HOST_ILC_PKG" ]]; then
     -p:IlcHostPackagePath="$HOST_ILC_PKG" \
     -p:DisableUnsupportedError=true \
     -p:CppCompilerAndLinker=clang \
+    -p:ObjCopyName=llvm-objcopy \
     -p:SysRoot="$SYSROOT" \
     -o "$PUB_DIR"
 else
@@ -53,6 +54,7 @@ else
     -p:BitPrismTargetFramework="$TFM" \
     -p:DisableUnsupportedError=true \
     -p:CppCompilerAndLinker=clang \
+    -p:ObjCopyName=llvm-objcopy \
     -p:SysRoot="$SYSROOT" \
     -o "$PUB_DIR"
 fi

@@ -27,12 +27,23 @@ jobs:
           dotnet-version: '11.0.x'
           dotnet-quality: 'preview'
 
-      - name: Setup Android SDK & NDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK r29 & CMake 3.31.6
+      - name: Install Android SDK, NDK r29 & CMake 3.31.6
         run: |
-          sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" "build-tools;36.0.0" "platforms;android-35"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          echo "Using sdkmanager: $SDKMANAGER (SDK_ROOT=$SDK_ROOT)"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;36.0.0" \
+            "ndk;29.0.14206865" \
+            "cmake;3.31.6"
 
       - name: Run host C++20 ABI v2 & BPPK unit tests
         run: |
@@ -70,16 +81,16 @@ jobs:
           unzip -q "$APK" 'lib/arm64-v8a/*.so' -d "$TMP_DIR"
           NM="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           for PLUGIN in libtest_prism_plugin.so libbsnes_hd_plugin.so libtriforge_plugin.so; do
-            SYMS=$("$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/$PLUGIN")
-            echo "$SYMS" | grep -q " T bp_get_abi_version"
-            echo "$SYMS" | grep -q " T bp_create_runtime"
-            echo "$SYMS" | grep -q " T bp_destroy_runtime"
+            "$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/$PLUGIN" > "$TMP_DIR/syms.txt"
+            grep -q " T bp_get_abi_version" "$TMP_DIR/syms.txt"
+            grep -q " T bp_create_runtime" "$TMP_DIR/syms.txt"
+            grep -q " T bp_destroy_runtime" "$TMP_DIR/syms.txt"
             echo "Verified ABI v2 symbols in $PLUGIN!"
           done
-          AOT_SYMS=$("$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/libtriforge_aot_core.so")
-          echo "$AOT_SYMS" | grep -q " T tf_create"
-          echo "$AOT_SYMS" | grep -q " T tf_load_game"
-          echo "$AOT_SYMS" | grep -q " T tf_run_frame"
+          "$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/libtriforge_aot_core.so" > "$TMP_DIR/aot_syms.txt"
+          grep -q " T tf_create" "$TMP_DIR/aot_syms.txt"
+          grep -q " T tf_load_game" "$TMP_DIR/aot_syms.txt"
+          grep -q " T tf_run_frame" "$TMP_DIR/aot_syms.txt"
           echo "Verified NativeAOT symbols in libtriforge_aot_core.so!"
 
       - name: Upload Debug APK
