@@ -28,39 +28,25 @@ export PATH="$NDK_BIN:$PATH"
 DOTNET_VER="$(dotnet --version)"
 TFM="net${DOTNET_VER%%.*}.0"
 echo "Building Triforge NativeAOT core with dotnet $DOTNET_VER ($TFM) -> linux-bionic-arm64"
+echo "Using clang: $(command -v clang) | llvm-objcopy: $(command -v llvm-objcopy)"
 
-NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
-dotnet restore "$PROJ" -r linux-bionic-arm64 -p:BitPrismTargetFramework="$TFM" || true
+dotnet publish "$PROJ" -c Release -r linux-bionic-arm64 \
+  -p:BitPrismTargetFramework="$TFM" \
+  -p:CppCompilerAndLinker=clang \
+  -p:ObjCopyName=llvm-objcopy \
+  -p:SysRoot="$SYSROOT" \
+  -o "$PUB_DIR"
 
-BIONIC_PKG="$(ls -d "$NUGET_ROOT"/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/* 2>/dev/null | sort -V | tail -n 1 || true)"
-HOST_ILC_PKG="$(ls -d "$NUGET_ROOT"/runtime.linux-x64.microsoft.dotnet.ilcompiler/* 2>/dev/null | sort -V | tail -n 1 || true)"
-
-if [[ -n "$BIONIC_PKG" && -n "$HOST_ILC_PKG" ]]; then
-  dotnet publish "$PROJ" -c Release -r linux-bionic-arm64 \
-    -p:BitPrismTargetFramework="$TFM" \
-    -p:PublishAotUsingRuntimePack=false \
-    -p:IlcFrameworkPath="$BIONIC_PKG/runtimes/linux-bionic-arm64/lib/$TFM/" \
-    -p:IlcFrameworkNativePath="$BIONIC_PKG/runtimes/linux-bionic-arm64/native/" \
-    -p:IlcSdkPath="$BIONIC_PKG/runtimes/linux-bionic-arm64/native/" \
-    -p:IlcToolsPath="$HOST_ILC_PKG/tools/" \
-    -p:IlcHostPackagePath="$HOST_ILC_PKG" \
-    -p:DisableUnsupportedError=true \
-    -p:CppCompilerAndLinker=clang \
-    -p:ObjCopyName=llvm-objcopy \
-    -p:SysRoot="$SYSROOT" \
-    -o "$PUB_DIR"
+if [[ -f "$PUB_DIR/libtriforge_aot_core.so" ]]; then
+  BUILT_SO="$PUB_DIR/libtriforge_aot_core.so"
+elif [[ -f "$PUB_DIR/triforge_aot_core.so" ]]; then
+  BUILT_SO="$PUB_DIR/triforge_aot_core.so"
 else
-  dotnet publish "$PROJ" -c Release -r linux-bionic-arm64 \
-    -p:BitPrismTargetFramework="$TFM" \
-    -p:DisableUnsupportedError=true \
-    -p:CppCompilerAndLinker=clang \
-    -p:ObjCopyName=llvm-objcopy \
-    -p:SysRoot="$SYSROOT" \
-    -o "$PUB_DIR"
+  echo "ERROR: NativeAOT output .so not found in $PUB_DIR" >&2
+  ls -la "$PUB_DIR" >&2 || true
+  exit 1
 fi
 
-BUILT_SO="$PUB_DIR/triforge_aot_core.so"
-[[ -f "$PUB_DIR/libtriforge_aot_core.so" ]] && BUILT_SO="$PUB_DIR/libtriforge_aot_core.so"
 mkdir -p "$JNI_DIR"
 cp -f "$BUILT_SO" "$JNI_DIR/libtriforge_aot_core.so"
 ls -lh "$JNI_DIR/libtriforge_aot_core.so"
