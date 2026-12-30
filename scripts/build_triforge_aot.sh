@@ -28,11 +28,11 @@ export PATH="$NDK_BIN:$PATH"
 DOTNET_VER="$(dotnet --version)"
 TFM="net${DOTNET_VER%%.*}.0"
 echo "Building Triforge NativeAOT core with dotnet $DOTNET_VER ($TFM) -> linux-bionic-arm64"
-echo "Using clang: $(command -v clang) | llvm-objcopy: $(command -v llvm-objcopy)"
+echo "Using clang: $(command -v aarch64-linux-android24-clang) | llvm-objcopy: $(command -v llvm-objcopy)"
 
 dotnet publish "$PROJ" -c Release -r linux-bionic-arm64 \
   -p:BitPrismTargetFramework="$TFM" \
-  -p:CppCompilerAndLinker=clang \
+  -p:CppCompilerAndLinker=aarch64-linux-android24-clang \
   -p:ObjCopyName=llvm-objcopy \
   -p:SysRoot="$SYSROOT" \
   -o "$PUB_DIR"

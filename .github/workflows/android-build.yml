@@ -64,7 +64,7 @@ jobs:
           set -o pipefail
           chmod +x scripts/build_triforge_aot.sh
           ./scripts/build_triforge_aot.sh 2>&1 | tee /tmp/aot_build.log || {
-            tail -n 25 /tmp/aot_build.log | while IFS= read -r line; do echo "::error::$line"; done
+            grep -v ": warning " /tmp/aot_build.log | tail -n 8 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
 
@@ -75,7 +75,7 @@ jobs:
           set -o pipefail
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee /tmp/gradle_build.log || {
-            tail -n 25 /tmp/gradle_build.log | while IFS= read -r line; do echo "::error::$line"; done
+            grep -v ": warning " /tmp/gradle_build.log | tail -n 8 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
 
