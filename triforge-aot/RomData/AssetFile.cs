@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace Triforge.RomData;
@@ -121,7 +120,7 @@ internal sealed class AssetFile
         byte[] key = keySig.ToArray();
         var file = new MemoryStream();
         file.Write(Encoding.ASCII.GetBytes("Zelda3_v0     \n\0"));
-        file.Write(SHA256.HashData(key));
+        file.Write(CartridgeDigest.Sha256(key));
         file.Write(new byte[32]);
         file.Write(BitConverter.GetBytes((uint)_assets.Count));
         file.Write(BitConverter.GetBytes((uint)key.Length));

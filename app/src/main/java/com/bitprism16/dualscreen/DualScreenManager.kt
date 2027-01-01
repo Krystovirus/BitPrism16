@@ -25,50 +25,82 @@ class DualScreenManager(
     private var presentation: CompanionPresentation? = null
     private var contentProvider: (@Composable () -> Unit)? = null
 
+    private var registered = false
+    private var foreground = false
     private val displayListener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) = attachIfAvailable()
-        override fun onDisplayRemoved(displayId: Int) = detachIfGone(displayId)
-        override fun onDisplayChanged(displayId: Int) {}
+        override fun onDisplayAdded(displayId: Int) = reconcile()
+        override fun onDisplayRemoved(displayId: Int) = reconcile()
+        override fun onDisplayChanged(displayId: Int) = reconcile()
     }
 
     fun start(content: @Composable () -> Unit) {
         contentProvider = content
-        displayManager.registerDisplayListener(displayListener, null)
-        attachIfAvailable()
+        if (foreground) resume()
     }
 
-    fun stop() {
-        displayManager.unregisterDisplayListener(displayListener)
+    fun resume() {
+        foreground = true
+        if (contentProvider == null) return
+        if (!registered) {
+            displayManager.registerDisplayListener(displayListener, null)
+            registered = true
+        }
+        reconcile()
+    }
+
+    fun pause() {
+        foreground = false
+        if (registered) displayManager.unregisterDisplayListener(displayListener)
+        registered = false
         dismiss()
     }
 
-    fun isDualScreenActive(): Boolean = presentation != null
-
-    private fun attachIfAvailable() {
-        if (presentation != null) return
-        val secondary = displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-            .firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
-            ?: displayManager.displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY }
-            ?: return
-
-        val content = contentProvider ?: return
-        runCatching {
-            val pres = CompanionPresentation(activity, secondary, content)
-            pres.show()
-            presentation = pres
-            onDualScreenChanged(true)
-        }
+    fun stop() {
+        contentProvider = null
+        pause()
     }
 
-    private fun detachIfGone(displayId: Int) {
-        if (presentation?.display?.displayId == displayId) {
-            dismiss()
+    fun isDualScreenActive(): Boolean = presentation?.isShowing == true
+
+    @Suppress("DEPRECATION")
+    private fun reconcile() {
+        val content = contentProvider ?: return
+        if (!foreground || activity.isFinishing || activity.isDestroyed) return
+        val primaryId = activity.windowManager.defaultDisplay.displayId
+        val candidates = (displayManager.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).toList() +
+            displayManager.displays.filter { it.displayId != Display.DEFAULT_DISPLAY })
+            .distinctBy { it.displayId }
+            .filter { it.displayId != primaryId && it.isValid && it.state != Display.STATE_OFF }
+        val old = presentation
+        if (old?.isShowing == true && candidates.any { it.displayId == old.display.displayId }) return
+        dismiss()
+        for (secondary in candidates) {
+            val pres = CompanionPresentation(activity, secondary, content)
+            try {
+                pres.show()
+            } catch (_: WindowManager.InvalidDisplayException) {
+                continue
+            } catch (_: WindowManager.BadTokenException) {
+                continue
+            } catch (_: SecurityException) {
+                continue
+            }
+            presentation = pres
+            pres.setOnDismissListener {
+                if (presentation === pres) {
+                    presentation = null
+                    onDualScreenChanged(false)
+                }
+            }
+            onDualScreenChanged(true)
+            return
         }
     }
 
     private fun dismiss() {
-        presentation?.dismiss()
+        val old = presentation ?: return
         presentation = null
+        old.dismiss()
         onDualScreenChanged(false)
     }
 

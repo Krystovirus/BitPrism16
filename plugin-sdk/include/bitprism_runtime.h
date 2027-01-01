@@ -31,7 +31,8 @@ enum CapabilityFlags : uint32_t {
     CAP_PBR_TILE_STREAM = 1u << 3, // Per-tile hash stream for UHD PBR instancing
     CAP_SAVE_STATES     = 1u << 4, // Fast save states
     CAP_MODS_SUPPORTED  = 1u << 5, // Safe operation with ROM hacks & translations
-    CAP_MEMORY_ACCESS   = 1u << 6  // Live WRAM/SRAM access for 2nd-screen Companion UI & GI hooks
+    CAP_MEMORY_ACCESS   = 1u << 6,  // Live WRAM/SRAM access for 2nd-screen Companion UI & GI hooks
+    CAP_SECONDARY_FRAME = 1u << 7  // Optional bp_get_secondary_frame_v1 export
 };
 
 // Memory domains exposed for Companion UI (20 Hz WRAM polling) & RAM lighting hooks

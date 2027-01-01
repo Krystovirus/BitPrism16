@@ -56,6 +56,9 @@ class RomIdentifier(private val entries: List<GameDbEntry>) {
 
     fun identify(fileName: String, rawBytes: ByteArray): RomIdentification {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        DuoCartridge.system(fileName)?.let { system ->
+            return handheld(fileName, system, sha1Hex(rawBytes, 0, rawBytes.size))
+        }
         val hasInesMagic = rawBytes.size >= 16 &&
             rawBytes[0] == 0x4E.toByte() && rawBytes[1] == 0x45.toByte() &&
             rawBytes[2] == 0x53.toByte() && rawBytes[3] == 0x1A.toByte()
@@ -166,7 +169,6 @@ class RomIdentifier(private val entries: List<GameDbEntry>) {
                 }
             }
             val refined = sigMatches.firstOrNull { e -> e.aliases.any { cleaned.contains(it) } }
-                ?: if (sigMatches.size == 1) sigMatches.first() else null
             if (refined != null) {
                 return RomIdentification(fileName, "NES", sha1, prgSha1, null, mapper, prgBytes, chrBytes,
                     MatchTier.HEADER_OR_SIGNATURE, refined, true)
@@ -220,6 +222,11 @@ class RomIdentifier(private val entries: List<GameDbEntry>) {
     }
 
     companion object {
+        // For library browsing no cartridge bytes/profile are needed; content is validated at launch.
+        fun handheld(name: String, system: String, sha1: String = "") = RomIdentification(
+            name, system, sha1, null, null, null, null, null, MatchTier.UNMATCHED, null, false
+        )
+
         fun cleanFileName(name: String): String {
             return name
                 .substringBeforeLast('.')

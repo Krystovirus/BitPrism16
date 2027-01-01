@@ -2,19 +2,22 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"  # Respect the matching release global.json.
 PROJ="$REPO_ROOT/triforge-aot/Triforge.BitPrismAot.csproj"
 PUB_DIR="$REPO_ROOT/triforge-aot/bin/publish-android-arm64"
 JNI_DIR="$REPO_ROOT/app/src/main/jniLibs/arm64-v8a"
 
 if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
   SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
-  ANDROID_NDK_HOME="$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+  ANDROID_NDK_HOME="$SDK_ROOT/ndk/29.0.14206865"
 fi
 
 if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then
   echo "ERROR: ANDROID_NDK_HOME not found" >&2
   exit 1
 fi
+
+grep -Eq '^Pkg.Revision = 29\.0\.14206865[[:space:]]*$' "$ANDROID_NDK_HOME/source.properties" || { echo "Expected Android NDK r29 (29.0.14206865)" >&2; exit 1; }
 
 HOST_TAG="linux-x86_64"
 HOST_RID="linux-x64"
@@ -34,10 +37,10 @@ echo "Building Triforge NativeAOT core with dotnet $DOTNET_VER ($TFM) -> linux-b
 echo "Using clang: $(command -v aarch64-linux-android24-clang) | llvm-objcopy: $(command -v llvm-objcopy)"
 
 NUGET_ROOT="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
-BIONIC_PKG="$(ls -d "$NUGET_ROOT"/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/* 2>/dev/null | sort -V | tail -n 1 || true)"
-HOST_ILC_PKG="$(ls -d "$NUGET_ROOT"/runtime."$HOST_RID".microsoft.dotnet.ilcompiler/* 2>/dev/null | sort -V | tail -n 1 || true)"
+BIONIC_PKG="$NUGET_ROOT/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/11.0.1"
+HOST_ILC_PKG="$NUGET_ROOT/runtime.$HOST_RID.microsoft.dotnet.ilcompiler/11.0.1"
 
-if [[ -z "$BIONIC_PKG" || -z "$HOST_ILC_PKG" ]]; then
+if [[ ! -d "$BIONIC_PKG" || ! -d "$HOST_ILC_PKG" ]]; then
   echo "Downloading NativeAOT packs for linux-bionic-arm64 and $HOST_RID..."
   TMP_RESTORE="$(mktemp -d)"
   cat > "$TMP_RESTORE/restore.csproj" <<EOF
@@ -46,18 +49,16 @@ if [[ -z "$BIONIC_PKG" || -z "$HOST_ILC_PKG" ]]; then
     <TargetFramework>$TFM</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <PackageDownload Include="Microsoft.NETCore.App.Runtime.NativeAOT.linux-bionic-arm64" Version="[\$(BundledNETCoreAppPackageVersion)]" />
-    <PackageDownload Include="runtime.$HOST_RID.Microsoft.DotNet.ILCompiler" Version="[\$(BundledNETCoreAppPackageVersion)]" />
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.NativeAOT.linux-bionic-arm64" Version="[11.0.1]" />
+    <PackageDownload Include="runtime.$HOST_RID.Microsoft.DotNet.ILCompiler" Version="[11.0.1]" />
   </ItemGroup>
 </Project>
 EOF
   dotnet restore "$TMP_RESTORE/restore.csproj"
   rm -rf "$TMP_RESTORE"
-  BIONIC_PKG="$(ls -d "$NUGET_ROOT"/microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/* 2>/dev/null | sort -V | tail -n 1 || true)"
-  HOST_ILC_PKG="$(ls -d "$NUGET_ROOT"/runtime."$HOST_RID".microsoft.dotnet.ilcompiler/* 2>/dev/null | sort -V | tail -n 1 || true)"
 fi
 
-if [[ -z "$BIONIC_PKG" || -z "$HOST_ILC_PKG" ]]; then
+if [[ ! -d "$BIONIC_PKG" || ! -d "$HOST_ILC_PKG" ]]; then
   echo "ERROR: Required NativeAOT packages missing (BIONIC_PKG='$BIONIC_PKG', HOST_ILC_PKG='$HOST_ILC_PKG')" >&2
   exit 1
 fi

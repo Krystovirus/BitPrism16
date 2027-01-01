@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 
 namespace Triforge.RomData;
 
@@ -41,6 +40,10 @@ public sealed class NesRom
 
     /// <summary>The cartridge's program, in 16 KB banks: its tables where the USA's version has them.</summary>
     public byte[] Prg { get; }
+    /// <summary>Original cartridge bytes, never rearranged by the graphics-table matcher.</summary>
+    public byte[] ExecutablePrg { get; }
+    /// <summary>Known cartridge or a validated unchanged program; data-table fit alone is insufficient to execute native hooks.</summary>
+    public bool CanRunZelda2Hooks { get; }
     /// <summary>Its pictures, in 8 KB banks; empty when the program holds them itself (The Legend of Zelda).</summary>
     public byte[] Chr { get; }
     /// <summary>CRC-32 of the program and the pictures: what tells one cartridge from another.</summary>
@@ -84,15 +87,10 @@ public sealed class NesRom
         int prg = file[4] * PrgBank, chr = file[5] * ChrBank;
         if (file.Length < at + prg + chr)
             throw new InvalidDataException("This NES ROM is cut short: a part of it is missing.");
-        Prg = file.AsSpan(at, prg).ToArray();
+        Prg = ExecutablePrg = file.AsSpan(at, prg).ToArray();
         Chr = file.AsSpan(at + prg, chr).ToArray();
         Crc32 = ~Add(Add(uint.MaxValue, Prg), Chr);
-        using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA1))
-        {
-            sha.AppendData(Prg);
-            sha.AppendData(Chr);
-            Sha1 = Convert.ToHexString(sha.GetHashAndReset());
-        }
+        Sha1 = Convert.ToHexString(CartridgeDigest.Sha1(Prg, Chr));
         Version = Known.FirstOrDefault(v => v.Crc32 == Crc32);
         if (Version is null or { Checked: false } && NesTables.Fit(Prg, out var game, out bool asIs) is { } laid && (game == ZeldaGameId.Zelda2) == (Chr.Length == 16 * ChrBank))
         {
@@ -101,6 +99,8 @@ public sealed class NesRom
         }
         else if (Version is { Checked: false })
             Version = null;
+        if (Version?.Game == ZeldaGameId.Zelda2)
+            CanRunZelda2Hooks = Crc32 is 0xBA322865 or 0x65D372E6 || NesTables.HasOriginalZelda2Program(ExecutablePrg);
     }
 
     private static uint Add(uint crc, ReadOnlySpan<byte> bytes)

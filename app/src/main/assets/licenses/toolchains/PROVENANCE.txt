@@ -1,0 +1,10 @@
+BitPrism16 Stage 3B runtime/toolchain notices only. No package binaries or private data.
+dotnet/ files from Microsoft.NETCore.App.Runtime.NativeAOT.linux-bionic-arm64 11.0.1; ILC response file verified native bionic pack; SDK log confirms .NET 11.0.101.
+ndk/ files from Android NDK r29 revision 29.0.14206865; CMake selected exact ndk.
+All files are unmodified bytes. SHA256:
+cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310  dotnet/LICENSE.TXT
+63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179  dotnet/THIRD-PARTY-NOTICES.TXT
+ed56ebeae376becea0e82a3daec2a03cce6c9f6ed1a47f473629017cb3e3569b  dotnet/Microsoft.NETCore.App.versions.txt
+faf0dc52cf6ce9ab09a04b0c074a378dd2565ee1ed9bc1179d83793bcdba012e  ndk/NOTICE
+789714a9076571c580cf531bdcebec776a4d889c12c3c1108adafc6e4338710a  ndk/NOTICE.toolchain
+716f3518a923198cfab037abb32dc3f1b1f7e9a9dcdcda6b66be5906215d2658  ndk/source.properties

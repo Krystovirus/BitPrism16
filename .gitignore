@@ -18,6 +18,10 @@ captures/
 *.smc
 *.sfc
 *.nes
+*.gb
+*.gbc
+*.gba
+*.rtc
 *.srm
 *.sav
 

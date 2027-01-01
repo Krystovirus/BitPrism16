@@ -26,6 +26,7 @@ struct PrismRenderSettings {
     std::atomic<bool> enablePbrNormals{true};
     std::atomic<bool> enableRadianceGi{true};
     std::atomic<bool> enableWaterSsr{true};
+    std::atomic<bool> handheldSession{false};
     std::atomic<bool> dualScreenActive{false};
 };
 
@@ -98,7 +99,7 @@ private:
     VkShaderModule loadShaderAsset(AAssetManager* mgr, const char* path);
     VkRenderPass createColorRenderPass(const std::vector<VkFormat>& formats, VkImageLayout finalLayout);
     VkFramebuffer createFramebuffer(VkRenderPass rp, const std::vector<VkImageView>& views, uint32_t w, uint32_t h);
-    VkPipeline createFullscreenPipeline(VkRenderPass rp, VkPipelineLayout layout, VkShaderModule frag, uint32_t colorAttachments);
+    VkPipeline createFullscreenPipeline(VkRenderPass rp, VkPipelineLayout layout, VkShaderModule frag, uint32_t colorAttachments, VkShaderModule vert = VK_NULL_HANDLE);
     void transitionImage(VkCommandBuffer cmd, GpuImage& img, VkImageLayout newLayout,
                          VkPipelineStageFlags srcStage, VkPipelineStageFlags dstStage,
                          VkAccessFlags srcAccess, VkAccessFlags dstAccess);
@@ -143,6 +144,7 @@ private:
     VkShaderModule m_shDeferredPbrFrag  = VK_NULL_HANDLE;
     VkShaderModule m_shKawaseDownFrag   = VK_NULL_HANDLE;
     VkShaderModule m_shKawaseUpFrag     = VK_NULL_HANDLE;
+    VkShaderModule m_shHandheldReliefVert = VK_NULL_HANDLE;
     VkShaderModule m_shTonemapAgxFrag   = VK_NULL_HANDLE;
     uint32_t       m_loadedShaders      = 0;
 
@@ -212,6 +214,7 @@ private:
     VkPipeline m_pipeDeferred  = VK_NULL_HANDLE;
     VkPipeline m_pipeBloomDown = VK_NULL_HANDLE;
     VkPipeline m_pipeBloomUp   = VK_NULL_HANDLE;
+    VkPipeline m_pipeHandheldRelief = VK_NULL_HANDLE;
     VkPipeline m_pipeTonemap   = VK_NULL_HANDLE;
 
     VkDescriptorSet m_dsGBuffer   = VK_NULL_HANDLE;

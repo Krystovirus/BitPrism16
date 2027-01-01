@@ -1,0 +1,6 @@
+com.google.guava:listenablefuture:1.0 declares the parent
+com.google.guava:guava-parent:26.0-android. Its license is inherited:
+The Apache Software License, Version 2.0. See the Apache text in notices/.
+Parent POM SHA-256: f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04
+https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom
+https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/1.0/listenablefuture-1.0.pom

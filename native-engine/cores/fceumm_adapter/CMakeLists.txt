@@ -1,5 +1,5 @@
 # BitPrism16 — Universal NES / Famicom / Dendy / FDS ABI v2 Plugin (libfceumm_prism_plugin.so)
-# Builds upstream libretro/libretro-fceumm cleanly without modifying the git submodule.
+# Builds the pinned, source-included FCEUmm variant without embedded Venus firmware.
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     cmake_minimum_required(VERSION 3.22.1)
@@ -9,13 +9,23 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
-set(FCEUMM_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/fceumm")
+# No network/submodule fallback: source and binaries must correspond to this exact archive.
+set(FCEUMM_ARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/fceumm-clean-dac51b8.tar.gz")
+set(FCEUMM_ARCHIVE_SHA "84119a6bf96d938d57b99c2130aa305916ba4e8b36f75121e82d88cacf516fdc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FCEUMM_ARCHIVE}")
+file(SHA256 "${FCEUMM_ARCHIVE}" FCEUMM_GOT_SHA)
+if(NOT FCEUMM_GOT_SHA STREQUAL FCEUMM_ARCHIVE_SHA)
+    message(FATAL_ERROR "Unexpected FCEUmm release source archive")
+endif()
+set(FCEUMM_ROOT "${CMAKE_CURRENT_BINARY_DIR}/fceumm-source-${FCEUMM_ARCHIVE_SHA}")
+file(MAKE_DIRECTORY "${FCEUMM_ROOT}")
+file(ARCHIVE_EXTRACT INPUT "${FCEUMM_ARCHIVE}" DESTINATION "${FCEUMM_ROOT}")
 set(FCEUMM_SRC  "${FCEUMM_ROOT}/src")
 set(FCEUMM_LR_COMMON "${FCEUMM_SRC}/drivers/libretro/libretro-common")
 set(FCEUMM_PRISM_DIR "${CMAKE_CURRENT_BINARY_DIR}/fceumm_ppu_prism")
 
 if(NOT EXISTS "${FCEUMM_SRC}/ppu.c")
-    message(FATAL_ERROR "libretro-fceumm submodule missing at ${FCEUMM_ROOT}. Run: git submodule update --init --recursive")
+    message(FATAL_ERROR "FCEUmm source archive missing src/ppu.c at ${FCEUMM_ROOT}")
 endif()
 
 # Re-run configure automatically whenever patch_fceumm_ppu.cmake changes

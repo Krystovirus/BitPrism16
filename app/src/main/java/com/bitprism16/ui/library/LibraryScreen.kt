@@ -1,5 +1,10 @@
 package com.bitprism16.ui.library
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.bitprism16.scanner.DuoCartridge
+import com.bitprism16.scanner.DuoWideCompatibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,18 +63,21 @@ import com.bitprism16.ui.theme.PrismSpectralBrush
 fun LibraryScreen(
     roms: List<ScannedRom>,
     driverLabel: String,
-    onSelectRomFolder: () -> Unit,
+    onSelectRomFolder: (String) -> Unit,
     onImportTurnipDriver: () -> Unit,
-    onLaunchRom: (ScannedRom, Boolean) -> Unit
+    onLaunchRom: (ScannedRom, Boolean) -> Unit,
+    firmwareRequest: String? = null,
+    onFirmwareRequestHandled: () -> Unit = {}
 ) {
-    var activeFilter by remember { mutableStateOf("ALL") }
+    var showLicenses by rememberSaveable { mutableStateOf(false) }
+    if (showLicenses) LicensesDialog { showLicenses = false }
+    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
     val useEmulatorOverride = remember { mutableStateMapOf<String, Boolean>() }
 
     val filtered = remember(roms, activeFilter) {
         roms.filter { r ->
             when (activeFilter) {
-                "SNES"   -> r.identification.system == "SNES"
-                "NES"    -> r.identification.system == "NES"
+                "SNES", "NES", "GB", "GBC", "GBA" -> r.identification.system == activeFilter
                 "NATIVE" -> r.isBuiltInDemo || r.identification.matchedGame?.preferredRuntime?.startsWith("native") == true
                 else     -> true
             }
@@ -133,6 +141,7 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -153,28 +162,10 @@ fun LibraryScreen(
                             modifier = Modifier.height(30.dp)
                         )
                         Text(
-                            text = "STAGE 3A • UNIVERSAL NES/DENDY + BSNES-HD + TRIFORGE AOT",
+                            text = "STAGE 3B • NES / SNES / GB / GBC / GBA",
                             color = Color(0xFF94A3B8),
                             fontSize = 8.sp,
                             letterSpacing = 1.6.sp
-                        )
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ALL", "SNES", "NES", "NATIVE").forEach { tab ->
-                        val active = (activeFilter == tab)
-                        Text(
-                            text = tab,
-                            color = if (active) Color.White else Color(0xFF94A3B8),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (active) PrismCyan.copy(alpha = 0.24f) else Color(0xFF111827))
-                                .border(1.dp, if (active) PrismCyan else Color(0xFF334155), RoundedCornerShape(999.dp))
-                                .clickable { activeFilter = tab }
-                                .padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -193,7 +184,7 @@ fun LibraryScreen(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                     Text(
-                        text = "+ Папка ROM",
+                        text = if (activeFilter in DuoCartridge.systems || activeFilter in listOf("SNES", "NES")) "+ Папка $activeFilter" else "+ Папка ROM",
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -201,11 +192,37 @@ fun LibraryScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(Brush.horizontalGradient(listOf(PrismCyan.copy(alpha = 0.35f), PrismIndigo.copy(alpha = 0.35f))))
                             .border(1.dp, PrismCyan, RoundedCornerShape(8.dp))
-                            .clickable { onSelectRomFolder() }
+                            .clickable { onSelectRomFolder(activeFilter) }
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
             }
+
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FirmwareImportButton(firmwareRequest, onFirmwareRequestHandled)
+                    (listOf("ALL", "SNES", "NES") + DuoCartridge.systems + "NATIVE").forEach { tab ->
+                        val active = (activeFilter == tab)
+                        Text(
+                            text = tab,
+                            color = if (active) Color.White else Color(0xFF94A3B8),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) PrismCyan.copy(alpha = 0.24f) else Color(0xFF111827))
+                                .border(1.dp, if (active) PrismCyan else Color(0xFF334155), RoundedCornerShape(999.dp))
+                                .clickable { activeFilter = tab }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                    Text(
+                        text = "Лицензии",
+                        color = PrismCyan,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable { showLicenses = true }
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
 
             Box(
                 modifier = Modifier
@@ -331,6 +348,7 @@ private fun RomLibraryCard(
                 supportsNativeTriforge -> if (forceEmulator) "FCEUmm Prism Z-Tap • Smart 16:9 • Save States • $mapperInfo" else "Triforge NativeAOT • Widescreen 384×240 • Локализация RU"
                 id.system == "SNES" -> "bsnes-hd Prism PPU Z-Tap • 16:9 Widescreen • WRAM"
                 id.system == "NES" -> "FCEUmm Prism Z-Tap • Smart 16:9 • $mapperInfo"
+                id.system in DuoCartridge.systems -> "gba-duo • mGBA • второй экран для поддерживаемых игр"
                 else -> rom.fileName
             },
             color = Color(0xFF94A3B8),
@@ -338,6 +356,25 @@ private fun RomLibraryCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+
+        if (id.system in DuoCartridge.systems) {
+            val wide = rom.duoWide
+            Text(
+                text = wide?.let { "Wide • таблица: ${it.recommendation.label}" } ?: "Wide • нет совпадения в таблице",
+                color = if (wide?.recommendation == DuoWideCompatibility.Recommendation.ENABLE) PrismEmerald else Color(0xFF94A3B8),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (wide != null) {
+                Text(
+                    text = "${wide.edges} (по названию, не CRC)",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 10.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(2.dp))
 
@@ -363,13 +400,14 @@ private fun RomLibraryCard(
                         runningNative -> "⚡ TRIFORGE AOT"
                         id.system == "SNES" -> "🎛 BSNES-HD"
                         id.system == "NES" -> "🎛 FCEUMM PRISM"
+                        id.system in DuoCartridge.systems -> "GBA-DUO"
                         else -> id.matchedGame?.fallbackCore ?: "CORE"
                     },
                     color = if (runningNative) PrismCyan else PrismAmber
                 )
             }
             PrismBadge(text = "VULKAN UHD", color = PrismAmber)
-            if (id.matchedGame?.companionProfile != null || id.system == "NES" || rom.isBuiltInDemo) {
+            if (id.matchedGame?.companionProfile != null || id.system in DuoCartridge.systems || id.system == "NES" || rom.isBuiltInDemo) {
                 PrismBadge(text = "2-SCREEN", color = PrismMagenta)
             }
         }

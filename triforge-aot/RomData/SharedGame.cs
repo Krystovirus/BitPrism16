@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -131,8 +130,8 @@ public static class SharedGame
         byte[] n = Encoding.UTF8.GetBytes(name);
         w.Write(n.Length);
         w.Write(n);
-        w.Write(SHA256.HashData(from));
-        w.Write(SHA256.HashData(to));
+        w.Write(CartridgeDigest.Sha256(from));
+        w.Write(CartridgeDigest.Sha256(to));
         var ops = Diff(from, to, out long own);
         w.Write(ops.Length);
         w.Write(ops);
@@ -172,9 +171,9 @@ public static class SharedGame
         foreach (var (name, from, to, ops) in Entries(Bytes(zip, "data.patch")))
         {
             if (!byName.TryGetValue(name, out int i)) throw Other();
-            if (!SHA256.HashData(assets[i].Data).AsSpan().SequenceEqual(from)) throw Other();
+            if (!CartridgeDigest.Sha256(assets[i].Data).AsSpan().SequenceEqual(from)) throw Other();
             byte[] made = Apply(assets[i].Data, ops);
-            if (!SHA256.HashData(made).AsSpan().SequenceEqual(to)) throw Other();
+            if (!CartridgeDigest.Sha256(made).AsSpan().SequenceEqual(to)) throw Other();
             assets[i] = (name, made);
         }
         Directory.CreateDirectory(folder);
@@ -185,9 +184,9 @@ public static class SharedGame
             foreach (var (_, from, to, ops) in Entries(Bytes(zip, "tables.patch")))
             {
                 byte[] b = tables ?? Array.Empty<byte>();
-                if (!SHA256.HashData(b).AsSpan().SequenceEqual(from)) throw Other();
+                if (!CartridgeDigest.Sha256(b).AsSpan().SequenceEqual(from)) throw Other();
                 tables = Apply(b, ops);
-                if (!SHA256.HashData(tables).AsSpan().SequenceEqual(to)) throw Other();
+                if (!CartridgeDigest.Sha256(tables).AsSpan().SequenceEqual(to)) throw Other();
             }
         if (tables != null && tables.Length > 0) File.WriteAllBytes(Path.Combine(folder, tablesName), tables);
 

@@ -1,7 +1,11 @@
 #include "audio/prism_audio.h"
+#include "firmware_launch_diagnostics.h"
 #include "bitprism_runtime.h"
 #include "render/prism_vulkan.h"
 #include "router/runtime_router.h"
+#include "router/runtime_option_queue.h"
+#include "router/secondary_mailbox.h"
+#include <array>
 
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
@@ -27,6 +31,15 @@ struct EngineState {
     bitprism::audio::PrismAudioEngine audio;
 
     std::mutex runtimeMutex;
+    bitprism::RuntimeOptionQueue runtimeOptions;
+    bitprism::FirmwareLaunchDiagnostics firmwareDiagnostic;
+    bitprism::SecondaryMailbox secondary;
+    // Handheld's one composed plane is copied synchronously from its callback.
+    // GPU submission occurs outside runtimeMutex. Only the game thread uses it.
+    std::array<uint32_t,284*160> handheldPixels{};
+    uint32_t handheldWidth=0, handheldHeight=0;
+    std::atomic<uint32_t> handheldPrimarySize{0};
+    std::atomic<int> handheldWideMode{0}; // 0 auto/marker, 1 explicit preview, 2 original
     std::thread gameThread;
     std::atomic<bool> running{false};
     std::atomic<bool> surfaceAttached{false};
@@ -42,7 +55,18 @@ EngineState g_engine;
 
 void onLayeredFrameBridge(const bitprism::LayeredVideoFrame& scene, void* userData) {
     auto* eng = static_cast<EngineState*>(userData);
-    if (eng && eng->surfaceAttached.load(std::memory_order_relaxed)) {
+    if (!eng) return;
+    if (eng->compositor.settings().handheldSession.load(std::memory_order_relaxed)) {
+        if(scene.layerCount!=1 || !scene.layers) return;
+        const auto& f=scene.layers[0].colorBuffer;
+        if(!f.data || !f.width || !f.height || f.width>284 || f.height>160 ||
+           f.pitch<f.width*4 || f.format!=bitprism::PixelFormat::RGBA8888) return;
+        for(uint32_t y=0;y<f.height;++y)
+            std::memcpy(eng->handheldPixels.data()+y*f.width,
+                        static_cast<const uint8_t*>(f.data)+size_t(y)*f.pitch,f.width*4);
+        eng->handheldWidth=f.width;eng->handheldHeight=f.height;
+        eng->handheldPrimarySize.store((f.width<<16)|f.height,std::memory_order_release);
+    } else if (eng->surfaceAttached.load(std::memory_order_relaxed)) {
         eng->compositor.renderLayeredFrame(scene);
     }
 }
@@ -54,7 +78,11 @@ void onAudioBridge(const int16_t* pcm, size_t frames, uint32_t sampleRate, void*
     }
 }
 
-void onLogBridge(int level, const char* msg, void* /*userData*/) {
+void onLogBridge(int level, const char* msg, void* userData) {
+    if (msg && userData) {
+        const size_t n = strnlen(msg, 257);
+        if (n <= 256) static_cast<EngineState*>(userData)->firmwareDiagnostic.record({msg,n});
+    }
     __android_log_print(level >= 2 ? ANDROID_LOG_ERROR : ANDROID_LOG_INFO, "BitPrismCore", "%s", msg ? msg : "");
 }
 
@@ -66,7 +94,40 @@ std::string jstringToStd(JNIEnv* env, jstring s) {
     return out;
 }
 
+// Only atomic host settings here. Runtime callbacks are applied by the frame
+// consumer under runtimeMutex, never while the queue mutex is held.
+void applyHostOption(const std::string& k, const std::string& v) {
+    auto& st = g_engine.compositor.settings();
+
+    if (k == "preset") {
+        if (v == "pure")     st.presetMode.store(0u, std::memory_order_relaxed);
+        else if (v == "balanced") st.presetMode.store(1u, std::memory_order_relaxed);
+        else                 st.presetMode.store(2u, std::memory_order_relaxed);
+    } else if (k == "pbr_normals") {
+        st.enablePbrNormals.store(v == "1" || v == "true", std::memory_order_relaxed);
+    } else if (k == "radiance_gi") {
+        st.enableRadianceGi.store(v == "1" || v == "true", std::memory_order_relaxed);
+    } else if (k == "water_ssr") {
+        st.enableWaterSsr.store(v == "1" || v == "true", std::memory_order_relaxed);
+    } else if (k == "dual_screen_active") {
+        st.dualScreenActive.store(v == "1" || v == "true", std::memory_order_relaxed);
+    } else if (k == "audio_muted") {
+        g_engine.audio.setMuted(v == "1" || v == "true");
+    }
+}
+
+void applyQueuedOptions(bitprism::IRuntime& rt, bitprism::RuntimeOptionQueue::Epoch epoch) {
+    for (const auto& option : g_engine.runtimeOptions.take(epoch)) {
+        applyHostOption(option.key,option.value);
+        rt.setOption(option.key.c_str(),option.value.c_str());
+        JNI_LOGI("Applied deferred runtime preference %s=%s", option.key.c_str(),option.value.c_str());
+    }
+}
+
 void stopSessionLocked() {
+    // Reject late UI preference requests before joining/unloading an old core.
+    g_engine.runtimeOptions.close();
+    g_engine.secondary.invalidate(false);
     g_engine.running.store(false, std::memory_order_release);
     if (g_engine.gameThread.joinable()) {
         g_engine.gameThread.join();
@@ -74,6 +135,10 @@ void stopSessionLocked() {
     g_engine.audio.stop();
     std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
     g_engine.router.unload();
+    g_engine.compositor.settings().handheldSession.store(false, std::memory_order_relaxed);
+    g_engine.handheldWidth=0; g_engine.handheldHeight=0;
+    g_engine.handheldPrimarySize.store(0,std::memory_order_release);
+    g_engine.handheldWideMode.store(0,std::memory_order_relaxed);
 }
 
 } // namespace
@@ -130,6 +195,7 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
         JNIEnv* env, jobject /*thiz*/, jstring pluginSoPath, jbyteArray romBytes,
         jstring romPath, jstring saveDir, jboolean dualScreenActive) {
     stopSessionLocked();
+    bitprism::FirmwareLaunchDiagnostics::Capture capture(g_engine.firmwareDiagnostic);
 
     const std::string soPath   = jstringToStd(env, pluginSoPath);
     const std::string rPath    = jstringToStd(env, romPath);
@@ -170,15 +236,26 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
             g_engine.router.unload();
             return JNI_FALSE;
         }
+        const char* id = rt->getInfo().id;
+        g_engine.compositor.settings().handheldSession.store(id && std::strcmp(id, "gbaduo") == 0, std::memory_order_relaxed);
     }
 
     g_engine.compositor.settings().dualScreenActive.store(dualScreenActive == JNI_TRUE, std::memory_order_relaxed);
+    g_engine.secondary.invalidate(dualScreenActive == JNI_TRUE && g_engine.compositor.settings().handheldSession.load(std::memory_order_relaxed));
     g_engine.audio.start();
+    // Only the non-handheld route uses the new preference queue. Handheld
+    // retains its established atomics/mailbox for live dual view and Wide.
+    const auto optionEpoch = g_engine.compositor.settings().handheldSession.load(std::memory_order_relaxed)
+        ? bitprism::RuntimeOptionQueue::Epoch{0} : g_engine.runtimeOptions.open();
     g_engine.running.store(true, std::memory_order_release);
 
-    g_engine.gameThread = std::thread([]() {
+    g_engine.gameThread = std::thread([optionEpoch]() {
         using clock = std::chrono::steady_clock;
         constexpr auto kFrameDur = std::chrono::microseconds(16667);
+        uint64_t appliedEpoch=0;
+        int appliedWide=-1;
+        uint32_t localGeneration=0;
+        bool handheld=g_engine.compositor.settings().handheldSession.load(std::memory_order_relaxed);
         while (g_engine.running.load(std::memory_order_acquire)) {
             const auto t0 = clock::now();
             bitprism::InputState inp{};
@@ -189,8 +266,41 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
             {
                 std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
                 if (auto* rt = g_engine.router.getRuntime()) {
+                    if (!handheld) applyQueuedOptions(*rt, optionEpoch);
+                    auto route=g_engine.secondary.route();
+                    bool routeChanged=handheld && route.epoch!=appliedEpoch;
+                    if(routeChanged) {
+                        rt->setOption("dual_screen_active",route.enabled?"1":"0");
+                        appliedEpoch=route.epoch;
+                    }
+                    if(handheld) {
+                        int mode=g_engine.handheldWideMode.load(std::memory_order_relaxed);
+                        if(mode!=appliedWide) {
+                            rt->setOption("widescreen_mode",mode==1?"extended":mode==2?"4_3":"auto");
+                            appliedWide=mode;
+                        }
+                    }
+                    g_engine.handheldWidth=0;
                     rt->runFrame(inp);
+                    if(handheld && route.enabled) {
+                        BpSecondaryFrameV1 frame{};
+                        if(g_engine.router.secondaryFrame(frame) &&
+                           (routeChanged || frame.generation!=localGeneration)) {
+                            localGeneration=frame.generation;
+                            g_engine.secondary.publish(route,frame);
+                        }
+                    }
                 }
+            }
+            // Never hold the runtime lock or mailbox during the potentially
+            // expensive Vulkan pass; publish the companion before rendering.
+            if(handheld && g_engine.handheldWidth && g_engine.surfaceAttached.load(std::memory_order_relaxed)) {
+                using namespace bitprism;
+                uint32_t w=g_engine.handheldWidth,h=g_engine.handheldHeight;
+                RenderLayer plane{}; plane.kind=LayerKind::BackgroundMain;
+                plane.colorBuffer={g_engine.handheldPixels.data(),w,h,w*4,PixelFormat::RGBA8888};
+                LayeredVideoFrame scene{w,h,&plane,1,nullptr,0,1,1,1,1};
+                g_engine.compositor.renderLayeredFrame(scene);
             }
             const auto elapsed = clock::now() - t0;
             if (elapsed < kFrameDur) {
@@ -203,6 +313,12 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
     return JNI_TRUE;
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeLastLaunchFirmwareError(JNIEnv* env, jobject /*thiz*/) {
+    const auto text = g_engine.firmwareDiagnostic.message();
+    return env->NewStringUTF(text.c_str());
+}
+
 JNIEXPORT void JNICALL
 Java_com_bitprism16_bridge_NativeEngine_nativeStopSession(JNIEnv* /*env*/, jobject /*thiz*/) {
     stopSessionLocked();
@@ -212,6 +328,9 @@ JNIEXPORT void JNICALL
 Java_com_bitprism16_bridge_NativeEngine_nativeResetSession(JNIEnv* /*env*/, jobject /*thiz*/) {
     std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
     if (auto* rt = g_engine.router.getRuntime()) {
+        // Reset remains synchronous; do not reorder earlier preferences behind it.
+        applyQueuedOptions(*rt, g_engine.runtimeOptions.epoch());
+        g_engine.secondary.invalidate(g_engine.secondary.route().enabled);
         rt->reset();
     }
 }
@@ -226,30 +345,55 @@ Java_com_bitprism16_bridge_NativeEngine_nativeUpdateInput(
 
 JNIEXPORT void JNICALL
 Java_com_bitprism16_bridge_NativeEngine_nativeSetOption(JNIEnv* env, jobject /*thiz*/, jstring key, jstring value) {
+    const auto epoch = g_engine.runtimeOptions.epoch();
     const std::string k = jstringToStd(env, key);
     const std::string v = jstringToStd(env, value);
     auto& st = g_engine.compositor.settings();
-
-    if (k == "preset") {
-        if (v == "pure")     st.presetMode.store(0u, std::memory_order_relaxed);
-        else if (v == "balanced") st.presetMode.store(1u, std::memory_order_relaxed);
-        else                 st.presetMode.store(2u, std::memory_order_relaxed);
-    } else if (k == "pbr_normals") {
-        st.enablePbrNormals.store(v == "1" || v == "true", std::memory_order_relaxed);
-    } else if (k == "radiance_gi") {
-        st.enableRadianceGi.store(v == "1" || v == "true", std::memory_order_relaxed);
-    } else if (k == "water_ssr") {
-        st.enableWaterSsr.store(v == "1" || v == "true", std::memory_order_relaxed);
-    } else if (k == "dual_screen_active") {
-        st.dualScreenActive.store(v == "1" || v == "true", std::memory_order_relaxed);
-    } else if (k == "audio_muted") {
-        g_engine.audio.setMuted(v == "1" || v == "true");
+    if (!epoch && st.handheldSession.load(std::memory_order_relaxed)) {
+        applyHostOption(k,v);
+        // Queue handheld options on the next emulation frame, not UI lock.
+        if (k == "dual_screen_active") g_engine.secondary.setEnabled(v == "1" || v == "true");
+        else if(k=="widescreen_mode") g_engine.handheldWideMode.store(v=="extended"?1:v=="4_3"?2:0,std::memory_order_relaxed);
+        return;
     }
-
+    if (bitprism::RuntimeOptionQueue::isDeferred(k)) {
+        // Never wait behind a potentially expensive Vulkan pass on the UI.
+        // Epoch validation prevents an old request being applied in a new game.
+        g_engine.runtimeOptions.enqueue(epoch,k,v);
+        return;
+    }
+    // Preserve the established synchronous behavior for edge actions and
+    // unrecognized options, including the ordering of earlier preferences.
     std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
-    if (auto* rt = g_engine.router.getRuntime()) {
-        rt->setOption(k.c_str(), v.c_str());
+    if (epoch && epoch == g_engine.runtimeOptions.epoch()) {
+        if (auto* rt = g_engine.router.getRuntime()) {
+            applyQueuedOptions(*rt, epoch);
+            applyHostOption(k,v);
+            rt->setOption(k.c_str(), v.c_str());
+        }
     }
+}
+
+// Actual handheld core geometry after its most recent native frame.
+JNIEXPORT jint JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeGetPrimarySize(JNIEnv*, jobject) {
+    return static_cast<jint>(g_engine.handheldPrimarySize.load(std::memory_order_acquire));
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeCopySecondaryFrame(JNIEnv* env, jobject, jlong lastGeneration) {
+    bitprism::SecondaryMailbox::Snapshot snapshot{};
+    if (!g_engine.secondary.trySnapshot(lastGeneration,snapshot)) return nullptr;
+    // Holding shared ownership makes any concurrently replaced/unloaded frame
+    // safe, while allocation and pixel transfer do not hold any mutex.
+    const auto* img=snapshot.image.get();
+    const jsize n=img?static_cast<jsize>(img->argb.size()):0;
+    jintArray result=env->NewIntArray(n+3);
+    if(!result) return nullptr;
+    const jint header[]={static_cast<jint>(snapshot.token),img?static_cast<jint>(img->width):0,img?static_cast<jint>(img->height):0};
+    env->SetIntArrayRegion(result,0,3,header);
+    if(n) env->SetIntArrayRegion(result,3,n,reinterpret_cast<const jint*>(img->argb.data()));
+    return result;
 }
 
 JNIEXPORT jbyteArray JNICALL

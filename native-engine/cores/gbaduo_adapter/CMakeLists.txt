@@ -1,0 +1,7 @@
+add_library(gbaduo_plugin SHARED gbaduo_runtime.cpp)
+target_include_directories(gbaduo_plugin PRIVATE "${PLUGIN_SDK_DIR}" "${GBADUO_LIBRETRO_INCLUDE}")
+target_link_libraries(gbaduo_plugin PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(gbaduo_plugin PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+if(ANDROID)
+    target_link_options(gbaduo_plugin PRIVATE "-Wl,-z,max-page-size=16384")
+endif()

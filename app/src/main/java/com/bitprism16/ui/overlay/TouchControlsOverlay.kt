@@ -7,6 +7,12 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,11 +64,18 @@ fun TouchControlsOverlay(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
+        // Reserve the PRISM badge row and fit the shoulder and lower controls to this
+        // actual display in dp, not physical pixels (Retroid and other DPI settings).
+        val layout = TouchControlLayout.fit(maxWidth.value, maxHeight.value)
+        val buttonSize = layout.keySize.dp
+        val diamondGap = layout.diamondGap.dp
+        val centerBottom = layout.centerBottom.dp
+        val clusterBottom = layout.clusterBottom.dp
         // Shoulder buttons L & R
         TouchPill(
             label = "L",
@@ -72,7 +85,9 @@ fun TouchControlsOverlay(
             onPress = ::setBit,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(top = 44.dp)
+                .padding(top = 36.dp)
+                .width(layout.shoulderWidth.dp)
+                .height(48.dp)
         )
         TouchPill(
             label = "R",
@@ -82,12 +97,14 @@ fun TouchControlsOverlay(
             onPress = ::setBit,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 44.dp)
+                .padding(top = 36.dp)
+                .width(layout.shoulderWidth.dp)
+                .height(48.dp)
         )
 
         // Bottom-left: Glass D-Pad
         Column(
-            modifier = Modifier.align(Alignment.BottomStart),
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = clusterBottom),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -96,16 +113,16 @@ fun TouchControlsOverlay(
                 bit = NativeEngine.BTN_UP,
                 active = (mask and NativeEngine.BTN_UP) != 0,
                 accent = PrismCyan,
-                size = 50.dp,
+                size = buttonSize,
                 onPress = ::setBit
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(42.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(diamondGap)) {
                 TouchKey(
                     label = "◀",
                     bit = NativeEngine.BTN_LEFT,
                     active = (mask and NativeEngine.BTN_LEFT) != 0,
                     accent = PrismCyan,
-                    size = 50.dp,
+                    size = buttonSize,
                     onPress = ::setBit
                 )
                 TouchKey(
@@ -113,7 +130,7 @@ fun TouchControlsOverlay(
                     bit = NativeEngine.BTN_RIGHT,
                     active = (mask and NativeEngine.BTN_RIGHT) != 0,
                     accent = PrismCyan,
-                    size = 50.dp,
+                    size = buttonSize,
                     onPress = ::setBit
                 )
             }
@@ -122,7 +139,7 @@ fun TouchControlsOverlay(
                 bit = NativeEngine.BTN_DOWN,
                 active = (mask and NativeEngine.BTN_DOWN) != 0,
                 accent = PrismCyan,
-                size = 50.dp,
+                size = buttonSize,
                 onPress = ::setBit
             )
         }
@@ -131,14 +148,15 @@ fun TouchControlsOverlay(
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(bottom = centerBottom),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TouchPill(
                 label = "SELECT",
                 bit = NativeEngine.BTN_SELECT,
                 active = (mask and NativeEngine.BTN_SELECT) != 0,
                 accent = Color(0xFF94A3B8),
+                modifier = Modifier.width(72.dp).height(48.dp),
                 onPress = ::setBit
             )
             TouchPill(
@@ -146,13 +164,14 @@ fun TouchControlsOverlay(
                 bit = NativeEngine.BTN_START,
                 active = (mask and NativeEngine.BTN_START) != 0,
                 accent = PrismCyan,
+                modifier = Modifier.width(72.dp).height(48.dp),
                 onPress = ::setBit
             )
         }
 
         // Bottom-right: SNES A/B/X/Y Diamond
         Column(
-            modifier = Modifier.align(Alignment.BottomEnd),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = clusterBottom),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -161,16 +180,16 @@ fun TouchControlsOverlay(
                 bit = NativeEngine.BTN_X,
                 active = (mask and NativeEngine.BTN_X) != 0,
                 accent = PrismIndigo,
-                size = 50.dp,
+                size = buttonSize,
                 onPress = ::setBit
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(42.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(diamondGap)) {
                 TouchKey(
                     label = "Y",
                     bit = NativeEngine.BTN_Y,
                     active = (mask and NativeEngine.BTN_Y) != 0,
                     accent = PrismEmerald,
-                    size = 50.dp,
+                    size = buttonSize,
                     onPress = ::setBit
                 )
                 TouchKey(
@@ -178,7 +197,7 @@ fun TouchControlsOverlay(
                     bit = NativeEngine.BTN_A,
                     active = (mask and NativeEngine.BTN_A) != 0,
                     accent = PrismMagenta,
-                    size = 50.dp,
+                    size = buttonSize,
                     onPress = ::setBit
                 )
             }
@@ -187,7 +206,7 @@ fun TouchControlsOverlay(
                 bit = NativeEngine.BTN_B,
                 active = (mask and NativeEngine.BTN_B) != 0,
                 accent = PrismAmber,
-                size = 50.dp,
+                size = buttonSize,
                 onPress = ::setBit
             )
         }
@@ -203,6 +222,7 @@ private fun TouchKey(
     size: Dp,
     onPress: (Int, Boolean) -> Unit
 ) {
+    val press by rememberUpdatedState(onPress)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -210,12 +230,16 @@ private fun TouchKey(
             .clip(CircleShape)
             .background(if (active) accent.copy(alpha = 0.42f) else PrismObsidian.copy(alpha = 0.44f))
             .border(1.5.dp, if (active) accent else accent.copy(alpha = 0.52f), CircleShape)
+            .semantics { contentDescription = label }
             .pointerInput(bit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                    onPress(bit, true)
-                    waitForUpOrCancellation()
-                    onPress(bit, false)
+                    press(bit, true)
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        press(bit, false)
+                    }
                 }
             }
     ) {
@@ -237,21 +261,26 @@ private fun TouchPill(
     onPress: (Int, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val press by rememberUpdatedState(onPress)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .background(if (active) accent.copy(alpha = 0.42f) else PrismObsidian.copy(alpha = 0.48f))
             .border(1.dp, if (active) accent else accent.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+            .semantics { contentDescription = label }
             .pointerInput(bit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                    onPress(bit, true)
-                    waitForUpOrCancellation()
-                    onPress(bit, false)
+                    press(bit, true)
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        press(bit, false)
+                    }
                 }
             }
-            .padding(horizontal = 16.dp, vertical = 7.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,

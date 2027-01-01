@@ -1,7 +1,24 @@
 package com.bitprism16
 
+import android.app.AlertDialog
+import android.content.Intent
+import android.hardware.input.InputManager
+import com.bitprism16.firmware.FirmwareStore
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.InputDevice
+import com.bitprism16.ui.overlay.GameplayInputState
 import android.os.Bundle
+import android.widget.Toast
+import androidx.compose.foundation.layout.aspectRatio
+import com.bitprism16.dualscreen.DuoFrameView
+import com.bitprism16.scanner.DuoCartridge
+import com.bitprism16.scanner.DuoWideCompatibility
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceHolder
@@ -28,6 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import com.bitprism16.ui.overlay.DuoPrimaryFrame
 import com.bitprism16.bridge.NativeEngine
 import com.bitprism16.driver.GpuDriverManager
 import com.bitprism16.dualscreen.CompanionConfig
@@ -45,9 +67,70 @@ import java.io.File
 class GameActivity : ComponentActivity() {
     private var overlayVisible by mutableStateOf(false)
     private var overlayState by mutableStateOf(OverlayState())
-    private var physicalButtonsMask = 0
-    private var touchButtonsMask = 0
+    private val input = GameplayInputState()
+    private val controlPrefs by lazy { getSharedPreferences("gameplay_controls_v1", MODE_PRIVATE) }
+    private val inputManager by lazy { getSystemService(InputManager::class.java) }
+    private val deviceListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = refreshControllers()
+        override fun onInputDeviceChanged(deviceId: Int) {
+            input.removeDevice(deviceId)
+            refreshControllers()
+        }
+        override fun onInputDeviceRemoved(deviceId: Int) {
+            input.removeDevice(deviceId)
+            refreshControllers()
+        }
+    }
+
+    private fun refreshControllers() {
+        val ids = inputManager.inputDeviceIds.filter { id ->
+            val device = inputManager.getInputDevice(id)
+            device != null && GameplayInputState.isController(device.sources, device.isVirtual)
+        }.toSet()
+        input.reconcileControllers(ids)
+        overlayState = overlayState.copy(controllerConnected = input.controllerConnected)
+        sendInput()
+    }
+
+    private fun sendInput() {
+        if (!sessionStarted) return
+        if (overlayVisible) NativeEngine.updateInput(0)
+        else NativeEngine.updateInput(input.hardwareMask or input.touchMask, input.stickX, input.stickY)
+    }
+
+    private fun setMenuOpen(open: Boolean) {
+        if (open == overlayVisible) return
+        input.releaseAll()
+        overlayVisible = open
+        sendInput()
+    }
     private var sessionStarted = false
+    private var launchFailed = false
+    private var stagedDuo by mutableStateOf<DuoCartridge.Staged?>(null)
+    private val wideCompatibility by lazy {
+        runCatching {
+            assets.open(DuoWideCompatibility.ASSET).bufferedReader().use {
+                DuoWideCompatibility.fromCsv(it.readText())
+            }
+        }.getOrDefault(DuoWideCompatibility.EMPTY)
+    }
+    private val widePrefs by lazy { getSharedPreferences("duo_wide_preferences_v1", MODE_PRIVATE) }
+
+    private fun observeDuoGeometry(system: String) {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    if (sessionStarted) {
+                        val frame = DuoPrimaryFrame.unpack(system, NativeEngine.nativeGetPrimarySize())
+                        if (frame != null && frame != overlayState.duoPrimaryFrame) {
+                            overlayState = overlayState.copy(duoPrimaryFrame = frame)
+                        }
+                    }
+                    delay(80L)
+                }
+            }
+        }
+    }
 
     private lateinit var dualScreenManager: DualScreenManager
     private var companionPoller: CompanionMemoryPoller? = null
@@ -72,10 +155,41 @@ class GameActivity : ComponentActivity() {
         val romSystem = intent.getStringExtra("rom_system") ?: "SNES"
         val pluginSoName = intent.getStringExtra("plugin_so_name") ?: "libtest_prism_plugin.so"
 
+        val handheld = romSystem in DuoCartridge.systems
+        if (handheld) {
+            lifecycleScope.launch {
+                var pending: DuoCartridge.Staged? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        pending = requireNotNull(contentResolver.openInputStream(Uri.parse(romUriStr))).use {
+                            DuoCartridge.stage(it, romSystem, cacheDir, filesDir)
+                        }
+                    }
+                    val cart = checkNotNull(pending)
+                    val prefKey = DuoWideCompatibility.preferenceKey(romSystem, cart.saveDir.name)
+                    val mode = prefKey?.let { widePrefs.getString(it, null) }?.takeIf(DuoPrimaryFrame::validWideMode) ?: "auto"
+                    overlayState = overlayState.copy(widescreenMode = mode)
+                    stagedDuo = cart
+                    pending = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(this@GameActivity, "Не удалось открыть картридж $romSystem: ${e.message}", Toast.LENGTH_LONG).show()
+                    finish()
+                } finally {
+                    pending?.file?.delete()
+                }
+            }
+        }
+
         overlayState = overlayState.copy(
+            touchControls = controlPrefs.getBoolean("touchEnabled", true),
             driverLabel = NativeEngine.getDriverLabel(),
             romTitle = romTitle,
             isNesSession = (romSystem == "NES"),
+            duoSystem = romSystem.takeIf { handheld },
+            duoWideCompatibility = if (handheld) wideCompatibility.find(romSystem, romFileName) else null,
+            widescreenMode = "auto",
             isFdsDisk = romFileName.endsWith(".fds", ignoreCase = true),
             supportsSaveStates = (pluginSoName == "libfceumm_prism_plugin.so")
         )
@@ -86,24 +200,31 @@ class GameActivity : ComponentActivity() {
             "profiles/demo_prism_sandbox_companion.json"
         }
         val profilePath = intent.getStringExtra("companion_profile") ?: fallbackProfile
-        companionConfig = runCatching { CompanionConfig.fromAsset(this, profilePath) }.getOrNull()
+        companionConfig = if (handheld) null else runCatching { CompanionConfig.fromAsset(this, profilePath) }.getOrNull()
 
         dualScreenManager = DualScreenManager(this) { active ->
             overlayState = overlayState.copy(dualScreenActive = active, hideHud = active)
             NativeEngine.setOption("dual_screen_active", if (active) "1" else "0")
         }
 
+        refreshControllers()
+        if (handheld) observeDuoGeometry(romSystem)
+
         setContent {
             BitPrismTheme {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
+                    if (handheld && stagedDuo == null) {
+                        Text(text = "Открываю картридж…", color = Color.White, modifier = Modifier.align(Alignment.Center))
+                    } else AndroidView(
+                        modifier = if (handheld) Modifier.align(Alignment.Center)
+                            .aspectRatio(overlayState.duoPrimaryFrame?.aspectRatio ?: DuoPrimaryFrame.originalAspect(romSystem))
+                        else Modifier.fillMaxSize(),
                         factory = { ctx ->
                             SurfaceView(ctx).apply {
                                 holder.addCallback(object : SurfaceHolder.Callback {
                                     override fun surfaceCreated(holder: SurfaceHolder) {
                                         NativeEngine.attachSurface(holder.surface)
-                                        if (!sessionStarted) {
+                                        if (!sessionStarted && !launchFailed) {
                                             startNativeSession(romUriStr, romFileName, romSystem, pluginSoName)
                                         }
                                     }
@@ -120,11 +241,11 @@ class GameActivity : ComponentActivity() {
                         }
                     )
 
-                    if (!overlayVisible && overlayState.touchControls) {
+                    if (!overlayVisible && overlayState.touchControls && !overlayState.controllerConnected) {
                         TouchControlsOverlay(
                             onTouchButtonsChanged = { tMask ->
-                                touchButtonsMask = tMask
-                                NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask)
+                                input.touchMask = if (input.wantsTouch(overlayState.touchControls, overlayVisible)) tMask else 0
+                                sendInput()
                             }
                         )
                     }
@@ -141,7 +262,7 @@ class GameActivity : ComponentActivity() {
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(PrismObsidian.copy(alpha = 0.72f))
                                 .border(1.dp, PrismCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                                .clickable { overlayVisible = true }
+                                .clickable { setMenuOpen(true) }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
@@ -170,13 +291,16 @@ class GameActivity : ComponentActivity() {
                                 NativeEngine.setOption("audio_muted", if (muted) "1" else "0")
                             },
                             onToggleTouchControls = { show ->
+                                controlPrefs.edit().putBoolean("touchEnabled", show).apply()
                                 overlayState = overlayState.copy(touchControls = show)
+                                input.touchMask = 0
+                                sendInput()
                             },
                             onSaveStateSlot = ::saveStateSlot,
                             onLoadStateSlot = ::loadStateSlot,
                             onFlipFdsDisk = ::flipFdsDisk,
                             onResetGame = ::resetCartridge,
-                            onClose = { overlayVisible = false },
+                            onClose = { setMenuOpen(false) },
                             onExitGame = { finish() }
                         )
                     }
@@ -207,8 +331,21 @@ class GameActivity : ComponentActivity() {
     }
 
     private fun applyWidescreenMode(mode: String) {
+        if (!DuoPrimaryFrame.validWideMode(mode)) return
         overlayState = overlayState.copy(widescreenMode = mode)
-        NativeEngine.setOption("widescreen_mode", mode)
+        val system = overlayState.duoSystem
+        if (system == null) {
+            NativeEngine.setOption("widescreen_mode", mode)
+            return
+        }
+        stagedDuo?.let { cart ->
+            DuoWideCompatibility.preferenceKey(system, cart.saveDir.name)?.let { key ->
+                widePrefs.edit().apply {
+                    if (mode == "auto") remove(key) else putString(key, mode)
+                }.apply()
+            }
+        }
+        NativeEngine.setOption("widescreen_mode", DuoWideCompatibility.runtimeMode(mode, overlayState.duoWideCompatibility))
     }
 
     private fun applyNesRegion(region: String) {
@@ -248,11 +385,14 @@ class GameActivity : ComponentActivity() {
         requestedPluginSo: String
     ) {
         val primaryPlugin = File(applicationInfo.nativeLibraryDir, requestedPluginSo).absolutePath
-        val romBytes = if (romUriStr.isNotBlank()) {
+        val handheld = romSystem in DuoCartridge.systems
+        val cart = stagedDuo
+        if (handheld && cart == null) return
+        val romBytes = if (!handheld && romUriStr.isNotBlank()) {
             runCatching { contentResolver.openInputStream(Uri.parse(romUriStr))?.use { it.readBytes() } }.getOrNull()
         } else null
-        val saveDir = File(filesDir, "saves").apply { mkdirs() }.absolutePath
-        val logicalRomPath = romFileName.ifBlank { romUriStr }
+        val saveDir = cart?.saveDir?.absolutePath ?: File(filesDir, "saves").apply { mkdirs() }.absolutePath
+        val logicalRomPath = cart?.file?.absolutePath ?: romFileName.ifBlank { romUriStr }
 
         var activePluginSo = requestedPluginSo
         var ok = NativeEngine.launchSession(
@@ -262,6 +402,7 @@ class GameActivity : ComponentActivity() {
             saveDir = saveDir,
             dualScreenActive = dualScreenManager.isDualScreenActive()
         )
+        val initialFirmwareDiagnostic = if (!ok) NativeEngine.lastLaunchFirmwareError() else ""
         // Automatic fallback: SNES ROMs fall back to bsnes-hd; NES/Dendy/FDS ROMs fall back to FCEUmm Prism!
         if (!ok && romSystem == "SNES" && requestedPluginSo != "libbsnes_hd_plugin.so") {
             activePluginSo = "libbsnes_hd_plugin.so"
@@ -284,11 +425,49 @@ class GameActivity : ComponentActivity() {
                 dualScreenActive = dualScreenManager.isDualScreenActive()
             )
         }
+        if (!ok) {
+            launchFailed = true
+            val required = FirmwareStore.requestedSlots(initialFirmwareDiagnostic + "\n" + NativeEngine.lastLaunchFirmwareError())
+            val dialog = AlertDialog.Builder(this).setTitle("Не удалось запустить $romSystem")
+            if (required.isNotEmpty()) {
+                val names = required.joinToString("\n") { "${it.fileName} (${it.sizeDescription()})" }
+                dialog.setMessage("Для этой игры нужны локальные файлы:\n$names\n\nИмпортируй свои легально полученные файлы и запусти игру заново.")
+                    .setPositiveButton("Импорт firmware") { _, _ ->
+                        startActivity(Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            putExtra("firmware_request_slot", required.first().name)
+                        })
+                        finish()
+                    }
+                    .setNegativeButton("В библиотеку") { _, _ -> finish() }
+            } else {
+                dialog.setMessage("Ядро не смогло открыть картридж. Проверь файл и выбранное ядро.")
+                    .setPositiveButton("В библиотеку") { _, _ -> finish() }
+            }
+            dialog.setOnCancelListener { finish() }.show()
+            return
+        }
+        if (ok && romSystem == "NES" && requestedPluginSo == "libtriforge_plugin.so" &&
+            activePluginSo == "libfceumm_prism_plugin.so") {
+            runOnUiThread {
+                Toast.makeText(this, "Для этой версии не запустился нативный режим Triforge. Игра открыта в ядре NES (FCEUmm).", Toast.LENGTH_LONG).show()
+            }
+        }
         sessionStarted = ok
+        sendInput()
         overlayState = overlayState.copy(
             activeCoreLabel = NativeEngine.getActiveRuntimeName(),
             supportsSaveStates = (activePluginSo == "libfceumm_prism_plugin.so")
         )
+
+        if (handheld) {
+            applyGraphicsStyle(overlayState.graphicsStyle)
+            applyWidescreenMode(overlayState.widescreenMode)
+            dualScreenManager.start {
+                AndroidView(factory = { DuoFrameView(it) }, modifier = Modifier.fillMaxSize())
+            }
+            return
+        }
 
         companionConfig?.let { cfg ->
             val poller = CompanionMemoryPoller(cfg, lifecycleScope).also { it.start() }
@@ -315,16 +494,15 @@ class GameActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BUTTON_MODE || keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_BACK) {
-            overlayVisible = !overlayVisible
+            if (event.repeatCount == 0) setMenuOpen(!overlayVisible)
             return true
         }
         val bit = mapKeyToBit(keyCode)
         if (bit != 0) {
-            if (overlayState.touchControls) {
-                overlayState = overlayState.copy(touchControls = false)
+            if (!overlayVisible) {
+                input.key(event.deviceId, bit, true)
+                sendInput()
             }
-            physicalButtonsMask = physicalButtonsMask or bit
-            if (!overlayVisible) NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask)
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -333,18 +511,20 @@ class GameActivity : ComponentActivity() {
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         val bit = mapKeyToBit(keyCode)
         if (bit != 0) {
-            physicalButtonsMask = physicalButtonsMask and bit.inv()
-            NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask)
+            input.key(event.deviceId, bit, false)
+            sendInput()
             return true
         }
         return super.onKeyUp(keyCode, event)
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!overlayVisible) {
+        if (!overlayVisible && event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
             val sx = (event.getAxisValue(MotionEvent.AXIS_X) * 32767f).toInt().coerceIn(-32767, 32767).toShort()
             val sy = (event.getAxisValue(MotionEvent.AXIS_Y) * 32767f).toInt().coerceIn(-32767, 32767).toShort()
-            NativeEngine.updateInput(physicalButtonsMask or touchButtonsMask, sx, sy)
+            input.stick(event.deviceId, sx, sy)
+            sendInput()
+            return true
         }
         return super.onGenericMotionEvent(event)
     }
@@ -365,10 +545,34 @@ class GameActivity : ComponentActivity() {
         else -> 0
     }
 
+    override fun onStart() {
+        super.onStart()
+        inputManager.registerInputDeviceListener(deviceListener, Handler(Looper.getMainLooper()))
+        refreshControllers()
+        dualScreenManager.resume()
+    }
+
+    override fun onStop() {
+        inputManager.unregisterInputDeviceListener(deviceListener)
+        input.releaseAll()
+        sendInput()
+        dualScreenManager.pause()
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            input.releaseAll()
+            sendInput()
+        }
+    }
+
     override fun onDestroy() {
         companionPoller?.stop()
         dualScreenManager.stop()
         NativeEngine.stopSession()
+        stagedDuo?.file?.delete()
         NativeEngine.detachSurface()
         super.onDestroy()
     }

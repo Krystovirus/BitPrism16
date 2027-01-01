@@ -12,7 +12,9 @@ option(BITPRISM_BUILD_TRIFORGE_PLUGIN "Build Triforge NativeAOT ABI v2 wrapper p
 
 set(PLUGIN_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../plugin-sdk/include")
 
-# --- Compile all 11 GLSL 450 shaders -> Vulkan 1.1 SPIR-V into app assets ---
+# --- Compile all 12 GLSL 450 shaders for standalone CMake; Gradle owns APK assets ---
+option(BITPRISM_GRADLE_SHADERS "Gradle compiles app shader assets before mergeAssets" OFF)
+if(NOT BITPRISM_GRADLE_SHADERS)
 find_program(GLSLC_BIN glslc
     HINTS
         "${ANDROID_NDK}/shader-tools/${ANDROID_HOST_TAG}"
@@ -30,6 +32,7 @@ file(MAKE_DIRECTORY "${SHADER_OUT_DIR}")
 
 set(PRISM_SHADERS
     fullscreen.vert
+    prism_handheld_relief.vert
     prism_gbuffer_base.frag
     prism_pbr_tile.vert
     prism_pbr_tile.frag
@@ -56,6 +59,7 @@ foreach(SH ${PRISM_SHADERS})
 endforeach()
 
 add_custom_target(prism_shaders ALL DEPENDS ${SPV_OUTPUTS})
+endif()
 
 # --- Main native engine library loaded by Kotlin ---
 add_library(bitprism_engine SHARED
@@ -66,7 +70,9 @@ add_library(bitprism_engine SHARED
     audio/prism_audio.cpp
 )
 
-add_dependencies(bitprism_engine prism_shaders)
+if(TARGET prism_shaders)
+    add_dependencies(bitprism_engine prism_shaders)
+endif()
 
 target_include_directories(bitprism_engine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -121,4 +127,15 @@ endif()
 # --- Triforge NativeAOT ABI v2 plugin wrapper (ALttP + Zelda 1 + Zelda 2) ---
 if(BITPRISM_BUILD_TRIFORGE_PLUGIN AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cores/triforge_adapter/CMakeLists.txt")
     add_subdirectory(cores/triforge_adapter)
+endif()
+
+# Stage 3B: keep the unmodified upstream libretro core in a separate DSO.
+# No source download or host compiler is invoked during Gradle configuration.
+option(BITPRISM_BUILD_GBADUO "Build GB/GBC/GBA runtime for the pinned gba-duo libretro core" ON)
+if(BITPRISM_BUILD_GBADUO)
+    set(GBADUO_LIBRETRO_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/gbaduo")
+    if(ANDROID AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../app/src/main/jniLibs/${ANDROID_ABI}/libgbaduo_core.so")
+        message(FATAL_ERROR "Missing gba-duo core for ${ANDROID_ABI}: run scripts/build_gbaduo_core.sh (Linux/WSL) first or install the matching Stage 3B prebuilt under app/src/main/jniLibs/${ANDROID_ABI}.")
+    endif()
+    add_subdirectory(cores/gbaduo_adapter)
 endif()

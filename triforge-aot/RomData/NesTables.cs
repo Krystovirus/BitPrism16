@@ -49,6 +49,35 @@ internal static class NesTables
         return null;
     }
 
+    // Existing authored fingerprint metadata distinguishes executable chunks
+    // from graphics/text/tables. A matching layout of data is not evidence that
+    // native entry points are still in the same place. Fail closed on modified
+    // code for unknown versions; original PRG is always the execution mapping.
+    internal static bool HasOriginalZelda2Program(byte[] raw)
+    {
+        if (raw.Length != 8 * Bank) return false;
+        using var stream = typeof(NesTables).Assembly.GetManifestResourceStream("NesTables.bin");
+        if (stream == null) return false;
+        using var reader = new BinaryReader(stream);
+        _ = Read(reader); // Zelda 1
+        var banks = Read(reader); // Zelda II
+        if (banks.Length != 8) return false;
+        foreach (var bank in banks)
+        {
+            int matched = 0;
+            foreach (var p in bank)
+            {
+                if (p.Kind != 'c') continue;
+                if (p.Size < 1 || p.At < 0 || p.At > raw.Length - p.Size ||
+                    HashOf(raw.AsSpan(p.At, p.Size)) != p.Hash) return false;
+                matched += p.Size;
+            }
+            if (matched == 0) return false;
+        }
+        // The frame routine is entered using the cartridge's own NMI vector.
+        return (raw[0x1FFFA] | raw[0x1FFFB] << 8) >= 0xC000;
+    }
+
     private static Piece[][] Read(BinaryReader from)
     {
         var all = new Piece[from.ReadInt32()];

@@ -15,11 +15,11 @@ public sealed partial class Zelda2Game : IClassicGame
     /// <param name="chr">its pictures (NesRom.Chr)</param>
     /// <param name="saves">the folder of the game files (null: nothing kept)</param>
     /// <param name="soundRate">samples a second (0: no sound)</param>
-    public Zelda2Game(byte[] prg, byte[] chr, string? saves, int soundRate)
+    public Zelda2Game(byte[] prg, byte[] chr, string? saves, int soundRate, byte[]? executablePrg = null)
     {
         (_prg, _chr) = (prg, chr);
         _look.MapSquares = prg[MapSquares..(MapSquares + 80)];
-        _code = new Zelda2Code(prg, chr, soundRate);
+        _code = new Zelda2Code(executablePrg ?? prg, chr, soundRate);
         Task.Run(SideArt.Ready);
         if (saves != null)
         {

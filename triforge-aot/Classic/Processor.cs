@@ -12,8 +12,10 @@ public abstract class Processor
     protected abstract void Write(int at, int v);
     protected int Word(int at) => Read(at) | Read(at + 1) << 8;
     private int ZeroWord(int at) => Read(at & 255) | Read(at + 1 & 255) << 8;
-    protected void Push(int v) => _m[0x100 + (_s-- & 255)] = (byte)v;
-    private int Pull() => _m[0x100 + (++_s & 255)];
+    // The NES stack is visible on the emulated RAM bus. Sound drivers use their own address space.
+    protected virtual byte[] StackPageMemory => _m;
+    protected void Push(int v) => StackPageMemory[0x100 + (_s-- & 255)] = (byte)v;
+    private int Pull() => StackPageMemory[0x100 + (++_s & 255)];
     private int Set(int v) { v &= 255; _z = v == 0; _n = v >= 128; return v; }
 
     protected void Step()

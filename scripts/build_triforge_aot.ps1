@@ -11,47 +11,41 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $projPath = Join-Path $repoRoot "triforge-aot\Triforge.BitPrismAot.csproj"
 
 if (-not $DotnetExe) {
-    $candidates = @(
-        "C:\Users\Krystovirus\Documents\Codex\2026-12-16\zhuk-3-18-0-26-4-5\triwork\dotnet\dotnet.exe",
-        (Get-Command dotnet -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
-    )
-    foreach ($c in $candidates) {
-        if ($c -and (Test-Path $c)) {
-            $DotnetExe = $c
-            break
-        }
-    }
+    $DotnetExe = (Get-Command dotnet -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
 }
 if (-not $DotnetExe -or -not (Test-Path $DotnetExe)) {
     throw "dotnet SDK (net11.0) not found. Pass -DotnetExe <path>."
 }
 
+Set-Location -LiteralPath $repoRoot # Ensure the release global.json applies.
 Write-Host "Using dotnet: $DotnetExe ($(& $DotnetExe --version))"
 
 if ($Rid -eq "linux-bionic-arm64") {
     if (-not $AndroidNdkRoot) {
         $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }
-        $ndkDirs = Get-ChildItem (Join-Path $sdkRoot "ndk") -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
-        if ($ndkDirs.Count -gt 0) { $AndroidNdkRoot = $ndkDirs[0].FullName }
+        $AndroidNdkRoot = Join-Path $sdkRoot "ndk/29.0.14206865"
     }
     if (-not $AndroidNdkRoot -or -not (Test-Path $AndroidNdkRoot)) {
         throw "Android NDK not found. Set ANDROID_HOME or pass -AndroidNdkRoot."
     }
 
+    if (-not (Select-String -Quiet -Path (Join-Path $AndroidNdkRoot "source.properties") -Pattern '^Pkg.Revision = 29\.0\.14206865\s*$')) { throw "Expected Android NDK 29.0.14206865" }
     $ndkBin  = Join-Path $AndroidNdkRoot "toolchains\llvm\prebuilt\windows-x86_64\bin"
     $sysroot = Join-Path $AndroidNdkRoot "toolchains\llvm\prebuilt\windows-x86_64\sysroot"
     $nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE ".nuget\packages" }
 
-    $bionicPkg = Get-ChildItem (Join-Path $nugetRoot "microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64") -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-    $winIlcPkg = Get-ChildItem (Join-Path $nugetRoot "runtime.win-x64.microsoft.dotnet.ilcompiler") -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+    $bionicPkg = Get-Item -ErrorAction SilentlyContinue (Join-Path $nugetRoot "microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/11.0.1")
+    $winIlcPkg = Get-Item -ErrorAction SilentlyContinue (Join-Path $nugetRoot "runtime.win-x64.microsoft.dotnet.ilcompiler/11.0.1")
 
     if (-not $bionicPkg -or -not $winIlcPkg) {
         Write-Host "Restoring linux-bionic-arm64 NativeAOT packs..."
         & $DotnetExe restore $projPath -r linux-bionic-arm64
-        $bionicPkg = Get-ChildItem (Join-Path $nugetRoot "microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64") -Directory | Sort-Object Name -Descending | Select-Object -First 1
-        $winIlcPkg = Get-ChildItem (Join-Path $nugetRoot "runtime.win-x64.microsoft.dotnet.ilcompiler") -Directory | Sort-Object Name -Descending | Select-Object -First 1
+        if ($LASTEXITCODE -ne 0) { throw "Failed to restore exact NativeAOT packs" }
+        $bionicPkg = Get-Item -ErrorAction SilentlyContinue (Join-Path $nugetRoot "microsoft.netcore.app.runtime.nativeaot.linux-bionic-arm64/11.0.1")
+        $winIlcPkg = Get-Item -ErrorAction SilentlyContinue (Join-Path $nugetRoot "runtime.win-x64.microsoft.dotnet.ilcompiler/11.0.1")
     }
 
+    if (-not $bionicPkg -or -not $winIlcPkg) { throw "Expected NativeAOT packs 11.0.1" }
     $bionicPath = $bionicPkg.FullName
     $winIlcPath = $winIlcPkg.FullName
 

@@ -10,7 +10,8 @@
 #include <heuristics/super-famicom.cpp>
 #include <heuristics/game-boy.cpp>
 #include <heuristics/bs-memory.cpp>
-#include <target-libretro/resources.hpp>
+#include <bitprism/resources.hpp>
+#include "chip_firmware.hpp"
 
 #include <algorithm>
 #include <array>
@@ -121,6 +122,7 @@ public:
             m_emulator->unload();
         }
 
+        m_loaded = false;
         // Strip 512-byte SMC copier header if present
         const size_t headerOffset = ((romSize & 0x7FFFu) == 512u) ? 512u : 0u;
         const size_t cleanSize    = romSize - headerOffset;
@@ -135,6 +137,7 @@ public:
         m_title    = std::string(heuristics.title().data());
         m_region   = std::string(heuristics.videoRegion().data());
         m_manifest = heuristics.manifest();
+        if (!heuristics || !prepareChipInputs(heuristics, rom)) return false;
         m_isAlttp  = (m_title.find("LEGEND OF ZELDA") != std::string::npos ||
                       m_title.find("Legend of Zelda") != std::string::npos ||
                       m_title.find("ZELDA NO DENSETSU") != std::string::npos);
@@ -180,6 +183,20 @@ public:
             return false;
         }
 
+        // A successful platform load must actually consume all required chip
+        // segments. An unknown/mismatched board must never launch as a blank cart.
+        if (m_chip) {
+            const unsigned expected = m_fw.empty() ? 0u : (m_chip->boot ? 12u :
+                ((m_chip->program ? 1u : 0u) | (m_chip->data ? 2u : 0u)));
+            const auto& has = SuperFamicom::cartridge.has;
+            const bool hardware = m_fw.empty() ? (has.DSP2 || has.DSP4) :
+                (m_chip->boot ? (bool)has.ICD : (has.ARMDSP || has.NECDSP || has.HitachiDSP));
+            if (!hardware || m_chipServed != expected) {
+                logMsg(2,"SNES cartridge board does not match the detected %s hardware; no game started.",m_chip->id);
+                m_emulator->unload();
+                return false;
+            }
+        }
         m_emulator->power();
         m_emulator->connect(SuperFamicom::ID::Port::Controller1, SuperFamicom::ID::Device::Gamepad);
         m_emulator->connect(SuperFamicom::ID::Port::Controller2, SuperFamicom::ID::Device::None);
@@ -407,6 +424,40 @@ public:
     }
 
 private:
+    bool prepareChipInputs(const Heuristics::SuperFamicom& heuristics, const nall::vector<uint8_t>& rom) {
+        m_chip = nullptr; m_chipServed = 0; m_fw.clear(); m_sgb.clear(); m_sgbManifest.reset(); m_sgbSave.clear();
+        // Trust only chip IDs emitted by the cartridge header parser, never a path from media.
+        const auto board = heuristics.board().split("-")(0);
+        if (board != "GB" && board != "ARM" && board != "EXNEC" && board != "NEC" && board != "HITACHI") return true;
+        Emulator::Game manifest; manifest.load(m_manifest);
+        for (auto& mem : manifest.memoryList) {
+            if (mem.type != "ROM" || !mem.identifier) continue;
+            for (const auto& chip : bpfirmware::chips) if (mem.identifier == chip.id) { m_chip = &chip; break; }
+            if (m_chip) break;
+        }
+        if (!m_chip) { logMsg(2,"Unknown SNES coprocessor firmware"); return false; }
+        const size_t total = m_chip->program + m_chip->data;
+        const size_t appendix = heuristics.firmwareRomSize();
+        if (appendix && appendix == total && rom.size() >= total) {
+            m_fw.assign(rom.data() + rom.size() - total, rom.data() + rom.size());
+        } else if (m_saveDir.empty() || !bpfirmware::readLocal(m_saveDir, m_chip->file,total,total,m_fw)) {
+            if (m_chip->hleFallback) return true;
+            logMsg(2,"Missing or invalid local SNES firmware: %s (%zu bytes). Import it in Settings.", m_chip->file, total);
+            return false;
+        }
+        if (board == "GB") {
+            if (m_saveDir.empty() || !bpfirmware::readLocal(m_saveDir, "sgb-cart.gb",32768,8*1024*1024,m_sgb)) {
+                logMsg(2,"Super Game Boy requires a local Game Boy companion cartridge in Settings (sgb-cart.gb)."); return false;
+            }
+            nall::vector<uint8_t> data; data.resize(m_sgb.size()); std::memcpy(data.data(),m_sgb.data(),m_sgb.size());
+            m_sgbManifest = Heuristics::GameBoy(data, "companion.gb").manifest();
+            if (!m_sgbManifest) return false;
+            const auto digest = nall::Hash::SHA256({m_sgb.data(),m_sgb.size()}).digest();
+            m_sgbSave = m_saveDir + "/sgb_" + digest.data() + ".srm";
+        }
+        return true;
+    }
+
     void applyCoreConfiguration() {
         if (!m_emulator) return;
         m_emulator->configure("Video/AspectCorrection", false);
@@ -458,11 +509,38 @@ private:
     // --- Emulator::Platform virtuals ---
     auto open(uint id, nall::string name, vfs::file::mode mode, bool /*required*/)
         -> shared_pointer<vfs::file> override {
+        if (id == SuperFamicom::ID::GameBoy && !m_sgb.empty()) {
+            if (name == "program.rom" && mode == vfs::file::mode::read) {
+                m_chipServed |= 8u;
+                return vfs::memory::file::open(m_sgb.data(), m_sgb.size());
+            }
+            if (name == "manifest.bml" && mode == vfs::file::mode::read)
+                return vfs::memory::file::open(m_sgbManifest.data<uint8_t>(), m_sgbManifest.size());
+            if (name == "save.ram" && !m_sgbSave.empty())
+                return vfs::fs::file::open(nall::string(m_sgbSave.c_str()), mode);
+            return {};
+        }
+        if (m_chip && !m_fw.empty() && mode == vfs::file::mode::read) {
+            if (id == SuperFamicom::ID::System && m_chip->boot && name == m_chip->file) {
+                m_chipServed |= 4u;
+                return vfs::memory::file::open(m_fw.data(), m_fw.size());
+            }
+            if (id == SuperFamicom::ID::SuperFamicom && !m_chip->boot) {
+                if (m_chip->program && name == m_chip->programName) {
+                    m_chipServed |= 1u;
+                    return vfs::memory::file::open(m_fw.data(),m_chip->program);
+                }
+                if (m_chip->data && name == m_chip->dataName) {
+                    m_chipServed |= 2u;
+                    return vfs::memory::file::open(m_fw.data()+m_chip->program,m_chip->data);
+                }
+            }
+        }
         if (name == "ipl.rom" && mode == vfs::file::mode::read) {
             return vfs::memory::file::open(iplrom, sizeof(iplrom));
         }
         if (name == "boards.bml" && mode == vfs::file::mode::read) {
-            return vfs::memory::file::open(Boards, sizeof(Boards));
+            return vfs::memory::file::open(Boards, sizeof(Boards) - 1);
         }
         if (id == SuperFamicom::ID::SuperFamicom) {
             if (name == "manifest.bml" && mode == vfs::file::mode::read) {
@@ -573,6 +651,11 @@ private:
     bitprism::HostCallbacks m_callbacks{};
     bitprism::ppu::PrismPpuTap m_tap;
 
+    const bpfirmware::Chip* m_chip = nullptr;
+    unsigned m_chipServed = 0;
+    std::vector<uint8_t> m_fw, m_sgb;
+    nall::string m_sgbManifest;
+    std::string m_sgbSave;
     std::string m_saveDir;
     std::string m_savePath;
     std::string m_title;

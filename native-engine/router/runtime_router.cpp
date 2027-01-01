@@ -81,6 +81,13 @@ bool RuntimeRouter::loadPlugin(const std::string& pluginPath) {
     }
 
     const RuntimeInfo info = m_runtime->getInfo();
+    if (info.capabilities & CAP_SECONDARY_FRAME) {
+#if defined(_WIN32)
+        m_secondary = reinterpret_cast<GetSecondaryFrameFn>(::GetProcAddress(mod, "bp_get_secondary_frame_v1"));
+#else
+        m_secondary = reinterpret_cast<GetSecondaryFrameFn>(::dlsym(m_handle, "bp_get_secondary_frame_v1"));
+#endif
+    }
     BP_LOGI("Loaded plugin: %s v%s (id=%s, caps=0x%X)",
             info.name ? info.name : "?",
             info.version ? info.version : "?",
@@ -97,6 +104,7 @@ void RuntimeRouter::unload() {
         }
         m_runtime = nullptr;
     }
+    m_secondary = nullptr;
     m_destroyFn = nullptr;
 
     if (m_handle) {

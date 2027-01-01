@@ -1,0 +1,217 @@
+--- a/src/emu.c
++++ b/src/emu.c
+@@ -166,7 +166,7 @@
+ static void wide_resync(Emu* e);
+ static void wide_release(Emu* e);
+ static void gbw_release(Emu* e);
+-static void gbw_forget(void);
++static void gbw_forget(Emu* e);
+ 
+ /* ---------------------------------------------- patches (GEN-9) */
+ /* Which patches the game applies (emu_patch_plan): every core that opens
+@@ -1021,7 +1021,7 @@
+ 	if (e->gbBorder) gb_border_snapshot(e);
+ 	split_resync(e);
+ 	wide_resync(e);
+-	gbw_forget();
++	gbw_forget(e);
+ }
+ 
+ size_t emu_state_size(Emu* e) {
+@@ -1084,7 +1084,7 @@
+ 	rtc_pin(e);
+ 	split_resync(e);
+ 	wide_resync(e);
+-	gbw_forget();
++	gbw_forget(e);
+ 	return ok;
+ }
+ 
+@@ -1114,7 +1114,7 @@
+ 	if (rewindOwner != e || !mCoreRewindRestore(&rewindCtx, e->core, 1)) return false;
+ 	split_resync(e);
+ 	wide_resync(e);
+-	gbw_forget();
++	gbw_forget(e);
+ 	return true;
+ }
+ 
+@@ -1401,7 +1401,7 @@
+ 	bg_still_forget(e);
+ 	split_resync(e);
+ 	wide_resync(e);
+-	gbw_forget();
++	gbw_forget(e);
+ 	return ok;
+ }
+ 
+@@ -3521,7 +3521,7 @@
+ 	wide.reset = r->reset, r->reset = wide_reset;
+ 	wide.installed = wide.on = true;
+ 	wide_resync(e);
+-	gbw_forget();
++	gbw_forget(e);
+ 	fprintf(stderr, "widescreen: %d:%d, %d x %d (margins %d)\n", w->num, w->den, w->w, w->h, m);
+ 	return true;
+ }
+@@ -3620,7 +3620,11 @@
+ 	}
+ }
+ static void gbw_draw(struct GBVideoRenderer* r, int startX, int endX, int y) {
+-	bool margins = gbw.on && (struct GBVideoSoftwareRenderer*) r == gbw.main && y >= 0 && y < GB_VIDEO_VERTICAL_PIXELS;
++	bool owner = (struct GBVideoSoftwareRenderer*) r == gbw.main;
++	/* Keep tile ages across a disabled period, so a hot toggle works for
++	 * a scrolling scene without resetting gameplay or guessing stale tiles. */
++	if (owner && startX == 0 && y == 0) ++gbw.frame;
++	bool margins = gbw.on && owner && y >= 0 && y < GB_VIDEO_VERTICAL_PIXELS;
+ 	if (margins) {
+ 		for (int k = 0; k < 2; ++k) {
+ 			if (startX == 0) gbw_oam(k);
+@@ -3629,7 +3633,6 @@
+ 	}
+ 	gbw.drawRange(r, startX, endX, y);
+ 	if (!margins) return;
+-	if (startX == 0 && y == 0) ++gbw.frame;
+ 	if (startX == 0) {
+ 		gbw.lineScx[y] = gbw.main->scx, gbw.lineScy[y] = gbw.main->scy;
+ 		gbw.lineMap1[y] = GBRegisterLCDCIsTileMap(gbw.main->lcdc);
+@@ -3687,9 +3690,13 @@
+ 	return ex >= -GBW_M - 7 && ex < GB_VIDEO_HORIZONTAL_PIXELS + GBW_M && ey >= -56 - 7 && ey < 200;
+ }
+ /* forget what was written (a state loaded, a reset): nothing in the margins until the game writes it again */
+-static void gbw_forget(void) {
+-	if (!gbw.installed) return;
++static void gbw_forget(Emu* e) {
++	if (!gbw.installed || !emu_is_gb(e) || e->core->board != gbw.gb) return;
+ 	memset(gbw.written, 0, sizeof(gbw.written));
++	memset(gbw.lineDrawn, 0, sizeof(gbw.lineDrawn));
++	memset(gbw.winL, 0, sizeof(gbw.winL));
++	memset(gbw.winR, 0, sizeof(gbw.winR));
++	for (int k = 0; k < 2; ++k) memset(gbw.buf[k], 0, GB_VIDEO_HORIZONTAL_PIXELS * GB_VIDEO_VERTICAL_PIXELS * sizeof(uint32_t));
+ 	gbw.lastScx = gbw.main->scx, gbw.lastScy = gbw.main->scy;
+ }
+ 
+@@ -3701,6 +3708,7 @@
+ 
+ static bool gbw_on(Emu* e) {
+ 	if (gbw.installed) {
++		if (!emu_is_gb(e) || e->core->board != gbw.gb) return false;
+ 		gbw.on = true;
+ 		return true;
+ 	}
+@@ -3733,7 +3741,7 @@
+ 	gbw.writeVRAM = m->d.writeVRAM, m->d.writeVRAM = gbw_vram;
+ 	gbw.writeVideoRegister = m->d.writeVideoRegister, m->d.writeVideoRegister = gbw_reg;
+ 	gbw.installed = gbw.on = true;
+-	gbw_forget();
++	gbw_forget(e);
+ 	fprintf(stderr, "gb wide: 16:9, %d x %d (margins %d)\n", GBW_W, GB_VIDEO_VERTICAL_PIXELS, GBW_M);
+ 	return true;
+ }
+@@ -3750,7 +3758,7 @@
+ 
+ bool emu_gb_wide_set(Emu* e, bool on) {
+ 	if (on) return gbw_on(e);
+-	if (gbw.installed) gbw.on = false;
++	if (gbw.installed && emu_is_gb(e) && e->core->board == gbw.gb) gbw.on = false;
+ 	return true;
+ }
+ bool emu_gb_wide_active(void) {
+--- a/src/libretro.c
++++ b/src/libretro.c
+@@ -260,7 +260,7 @@
+  * NULL: none) at k pixels to one, centred on back (XRGB); dim: all of it
+  * dimmed. Rows are made in row and copied, so a frontend's memory is only
+  * written. A picture bigger than the half isn't drawn (said once). */
+-static unsigned core_width(void) { return emu_wide_active() ? CORE_WIDE_W : CORE_W; }
++static unsigned core_width(void) { return (unsigned) emu_wide_w() * 2; }
+ static void core_put(uint32_t* half, size_t pitchPx, const uint32_t* px, int w, int h, int k, uint32_t back, bool dim, int halfW) {
+ 	static bool toldBig;
+ 	uint32_t row[CORE_WIDE_W];
+@@ -310,7 +310,7 @@
+ 	else if (shownKind == SHOWN_HUD) p = &hudPic;
+ 	else if (shownKind == SHOWN_MAP) p = &mapPic;
+ 	if (p) core_put(other, pitchPx, p->px, p->w, p->h, shownKind == SHOWN_HUD ? 1 : 2, 0, shownDim, CORE_W);
+-	else if (shownKind == SHOWN_LOGO || (shownKind == SHOWN_OFF && emu_is_gb(&emu)))
++	else if (shownKind == SHOWN_LOGO || (shownKind == SHOWN_OFF && (emu_is_gb(&emu) || (cfg.map && logoShown && idlePx))))
+ 		core_put(other, pitchPx, idlePx, idleW, idleH, 2 / (idleSub > 0 ? idleSub : 1), idlePx ? 0 : core_xrgb(SCREEN_GREY), shownDim, CORE_W);
+ 	else core_put(other, pitchPx, NULL, 0, 0, 2, 0, shownDim, CORE_W);
+ 	if (sec.blackLevel > 0) {
+@@ -344,9 +344,11 @@
+ static void core_views(void) {
+ 	unsigned width = core_width();
+ 	unsigned top = cfg.swap ? CORE_W : width, bottom = cfg.swap ? width : CORE_W;
++	unsigned gameH = (unsigned) emu_wide_h() * 2;
++	unsigned topH = cfg.swap ? CORE_HALF : gameH, bottomH = cfg.swap ? gameH : CORE_HALF;
+ 	const struct retro_video_view screens[2] = {
+-		{ (width - top)/2, 0, top, CORE_HALF, 0, RETRO_VIDEO_VIEW_EYE_NONE, 0.0f },
+-		{ (width - bottom)/2, CORE_HALF, bottom, CORE_HALF, 1, RETRO_VIDEO_VIEW_EYE_NONE, 0.0f },
++		{ (width - top)/2, (CORE_HALF - topH)/2, top, topH, 0, RETRO_VIDEO_VIEW_EYE_NONE, 0.0f },
++		{ (width - bottom)/2, CORE_HALF + (CORE_HALF - bottomH)/2, bottom, bottomH, 1, RETRO_VIDEO_VIEW_EYE_NONE, 0.0f },
+ 	};
+ 	unsigned status = 0;
+ 	if (!coreOpts.views || !envCb(RETRO_ENVIRONMENT_GET_VIDEO_VIEWS_STATUS, &status)) status = 0;
+@@ -421,6 +423,16 @@
+ RETRO_API int retro_gbads_test_shown(bool* dim) {
+ 	*dim = shownDim;
+ 	return shownKind;
++}
++
++/* Independent companion metadata: 1/2/3 are actual profile pictures; 4 is
++ * the fork's real generated/cached title/idle picture. Nothing yet is 0.
++ * Do not change the existing upstream testShown contract. */
++RETRO_API unsigned retro_gbads_companion_kind(void) {
++	if (!loaded || !cfg.map) return 0;
++	if (shownKind >= SHOWN_COMBAT && shownKind <= SHOWN_MAP) return (unsigned) shownKind;
++	if ((shownKind == SHOWN_LOGO || shownKind == SHOWN_OFF) && logoShown && idlePx && idleW > 0 && idleH > 0) return SHOWN_LOGO;
++	return 0;
+ }
+ 
+ /* ---- The libretro API */
+@@ -757,15 +769,25 @@
+  * forced wide is a developer/compatibility preview and may reveal scenery the
+  * unpatched game does not load. The GB/GBC graphics hardware is not GBA's. */
+ static void core_wide_apply(void) {
+-	if (emu_is_gb(&emu)) return;
+-	EmuWide w = {0};
+-	bool want = coreOpts.wideMode == WIDE_FORCE_16_9 ?
+-		emu_wide_ratio(16, 9, &w) :
+-		coreOpts.wideMode == WIDE_AUTO && emu_wide_find(&emu, &w) &&
+-		w.num == 16 && w.den == 9 && w.w == 284 && w.h == GBA_H;
+ 	unsigned before = core_width();
+-	if (want != emu_wide_active() && !emu_wide_set(&emu, want ? &w : NULL))
+-		core_log(RETRO_LOG_WARN, "GBA DS: native 16:9 could not be enabled\n");
++	if (emu_is_gb(&emu)) {
++		/* Install the fork's GB/GBC renderer hooks at content load even if
++		 * view is narrow, to track genuine tile writes before hot enable.
++		 * The extra renderers draw only when Wide View is enabled. */
++		bool want = coreOpts.wideMode == WIDE_FORCE_16_9;
++		bool ok = true;
++		if (!loaded) ok = emu_gb_wide_set(&emu, true);
++		if (ok && want != emu_gb_wide_active()) ok = emu_gb_wide_set(&emu, want);
++		if (!ok && want) core_log(RETRO_LOG_WARN, "GBA Duo: Game Boy native wide unavailable\n");
++	} else {
++		EmuWide w = {0};
++		bool want = coreOpts.wideMode == WIDE_FORCE_16_9 ?
++			emu_wide_ratio(16, 9, &w) :
++			coreOpts.wideMode == WIDE_AUTO && emu_wide_find(&emu, &w) &&
++			w.num == 16 && w.den == 9 && w.w == 284 && w.h == GBA_H;
++		if (want != emu_wide_active() && !emu_wide_set(&emu, want ? &w : NULL))
++			core_log(RETRO_LOG_WARN, "GBA Duo: native 16:9 could not be enabled\n");
++	}
+ 	if (loaded && before != core_width()) {
+ 		struct retro_game_geometry g = { core_width(), CORE_H, CORE_WIDE_W, CORE_H, (float) core_width() / CORE_H };
+ 		envCb(RETRO_ENVIRONMENT_SET_GEOMETRY, &g);
+--- a/src/libretro_core_options.h
++++ b/src/libretro_core_options.h
+@@ -30,8 +30,8 @@
+ 	  "The sunlight a cartridge's sun sensor reads (Boktai): 0 dark, 10 full sun.", NULL, NULL,
+ 	  { { "0", NULL }, { "1", NULL }, { "2", NULL }, { "3", NULL }, { "4", NULL }, { "5", NULL }, { "6", NULL },
+ 	    { "7", NULL }, { "8", NULL }, { "9", NULL }, { "10", NULL }, { NULL, NULL } }, "6" },
+-	{ "gbads_wide_view", "Native GBA Wide View", NULL,
+-	  "Disabled: normal picture. Auto: recognize a local 16:9 GBA widescreen patch marker. 16:9: use the native extra PPU renderers even without a game patch (preview; may reveal unprepared scenery). GB/GBC are unchanged.", NULL, NULL,
++	{ "gbads_wide_view", "Native Wide View", NULL,
++	  "Disabled: normal picture. Auto: recognize a local 16:9 GBA widescreen patch marker. 16:9: use the native extra PPU renderers even without a game patch (preview; may reveal unprepared scenery). For GB/GBC 16:9 uses GBA Duo\x27s native 256x144 tile-map renderer (unwritten or stale tiles and window margins may be black). Auto keeps GB/GBC normal.", NULL, NULL,
+ 	  { { "disabled", NULL }, { "auto", NULL }, { "16:9", NULL }, { NULL, NULL } }, "disabled" },
+ 	{ "gbads_background_captures", "Background Captures", NULL,
+ 	  "Map captures and logo extraction on threads of their own. Off: inside the frame, which then takes longer. Takes effect when the next game starts.", NULL, NULL,

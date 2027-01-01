@@ -49,9 +49,13 @@ data class OverlayState(
     val hideHud: Boolean = false,
     val audioMuted: Boolean = false,
     val touchControls: Boolean = true,
+    val controllerConnected: Boolean = false,
     val widescreenMode: String = "auto",  // auto | extended | 4_3
     val nesRegion: String = "auto",       // auto | ntsc | dendy | pal
     val isNesSession: Boolean = false,
+    val duoSystem: String? = null,
+    val duoPrimaryFrame: DuoPrimaryFrame? = null,
+    val duoWideCompatibility: com.bitprism16.scanner.DuoWideCompatibility.Entry? = null,
     val isFdsDisk: Boolean = false,
     val supportsSaveStates: Boolean = false,
     val romTitle: String = "BitPrism16",
@@ -173,6 +177,51 @@ fun GameOverlayMenu(
             )
         }
 
+        state.duoSystem?.let { system ->
+            val gba = system == "GBA"
+            SectionLabel("$system / НАТИВНЫЙ WIDE")
+            SegmentedRow(
+                items = listOf(
+                    "auto" to "Авто",
+                    "extended" to "Native 16:9 · preview",
+                    "4_3" to (if (gba) "Оригинал 3:2" else "Оригинал 10:9")
+                ),
+                selectedKey = state.widescreenMode,
+                accent = PrismAmber,
+                onSelect = onSelectWidescreenMode,
+                labelLines = 2
+            )
+            Text(
+                text = state.duoPrimaryFrame?.let { frame -> "Фактический кадр: ${frame.width} × ${frame.height}" }
+                    ?: "Ожидается первый кадр",
+                color = PrismCyan,
+                fontSize = 10.sp
+            )
+            val observed = state.duoWideCompatibility
+            Text(
+                text = observed?.let { "Таблица владельца: ${it.recommendation.label}. ${it.result}. ${it.edges}. Совпадение по названию, не CRC." }
+                    ?: "Совпадения в таблице нет. Авто: оригинал, если нет нативного Wide-маркера.",
+                color = Color(0xFF94A3B8),
+                fontSize = 10.sp
+            )
+            Text(
+                text = "Авто учитывает маркер ROM и рекомендацию «Включать». Ручной режим сохраняется для этого SHA-256.",
+                color = Color(0xFF94A3B8),
+                fontSize = 10.sp
+            )
+            if (com.bitprism16.scanner.DuoWideCompatibility.runtimeMode(state.widescreenMode, observed) == "extended") {
+                Text(
+                    text = if (gba) {
+                        "Preview: на ROM без Wide-патча по краям возможны лишние тайлы и артефакты."
+                    } else {
+                        "Preview: края показывают дополнительные тайлы. Возможны артефакты; совместимость зависит от игры."
+                    } + " Картинка не растягивается.",
+                    color = PrismAmber,
+                    fontSize = 10.sp
+                )
+            }
+        }
+
         if (state.supportsSaveStates) {
             SectionLabel("БЫСТРЫЕ СОХРАНЕНИЯ (SLOTS 1–3)")
             Row(
@@ -240,7 +289,10 @@ fun GameOverlayMenu(
         OverlayToggle("2D Radiance Cascades GI", state.radianceGi, onToggleGi)
         OverlayToggle("Water SSR Reflections", state.waterSsr, onToggleWater)
         OverlayToggle("Скрыть HUD (2-й экран)", state.hideHud, onToggleHideHud)
-        OverlayToggle("Сенсорный геймпад", state.touchControls, onToggleTouchControls)
+        OverlayToggle("Кнопки без геймпада", state.touchControls, onToggleTouchControls)
+        if (state.controllerConnected) {
+            Text("Геймпад подключён: сенсорные кнопки скрыты", color = PrismEmerald, fontSize = 10.sp)
+        }
         OverlayToggle("Выключить звук (AAudio)", state.audioMuted, onToggleAudioMuted)
 
         Row(
@@ -331,7 +383,8 @@ private fun SegmentedRow(
     items: List<Pair<String, String>>,
     selectedKey: String,
     accent: Color,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    labelLines: Int = 1
 ) {
     Row(
         modifier = Modifier
@@ -359,7 +412,7 @@ private fun SegmentedRow(
                     .border(1.dp, if (active) accent else Color.Transparent, RoundedCornerShape(7.dp))
                     .clickable { onSelect(key) }
                     .padding(vertical = 6.dp, horizontal = 2.dp),
-                maxLines = 1
+                maxLines = labelLines
             )
         }
     }

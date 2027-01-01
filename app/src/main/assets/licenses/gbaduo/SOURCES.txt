@@ -1,0 +1,29 @@
+BitPrism16 Stage 3B, headless core libgbaduo_core.so
+GBA Duo, user fork v1.0.1, GPL-3.0 with BitPrism16 local hot-toggle patch
+  https://github.com/Krystovirus/gba-duo/tree/e2a52188f0ebe5689b8ee97db3a1638eadec917a
+  Include the original GPL license and the corresponding sources with any redistribution.
+mGBA, copyright Jeffrey Pfau and contributors, MPL-2.0
+  https://github.com/mgba-emu/mgba/tree/143adf5aa2a60c6036810b0cd72445e13d74b0e6
+  Includes all 11 patches, exactly as listed in the pinned gba-duo third_party/mgba-patches/series.
+  Includes bundled zlib/minizip, inih and public-domain LZMA SDK components.
+rzstd: bundled in gba-duo/third_party/rzstd, see accompanying license.
+libretro.h: MIT, verbatim from gba-duo/third_party/libretro, copyright 2010–2024 The RetroArch team.
+Rebuild: scripts/build_gbaduo_core.sh, Linux/WSL, CMake 3.31.6, NDK r29, arm64-v8a/API 26.
+The emulator accepts game files supplied locally by the user. No game files are distributed.
+
+Local patch gbaduo-live-toggle.patch: initialize or drop hidden captures when the frontend toggles the second-screen policy after load; preserve primary emulator, restore HUD rendering. No upstream commit or library ABI change.
+
+Local patch gbaduo-native-wide.patch: expose the pinned fork's native GBA wide PPU renderer in libretro (284x160 main / unchanged second view, 568x640 packed); core option disabled / auto (16:9 marker) / 16:9 (explicit native preview). GB/GBC remain normal except explicit 16:9 now uses fork-native GB 256x144 via the bridge patch below. No stretch or external ROM is supplied.
+
+Exact fork branch e2a52188 includes GBC palette selection, title capture, and expanded per-ROM map profiles. SameBoy boot ROM source (Copyright Lior Halphon, Expat/MIT) and its palette-table generation source/notice are retained. The headless core uses the palette tables, it does not ship a proprietary BIOS.
+Local gbaduo-fork-wide-bridge.patch exposes fork-native GB/GBC 256x144 from real extra PPU renderers, preserves hidden copy isolation, tracks tile writes while the view is narrow, and adds companion picture-kind metadata for actual idle/title frames. Unwritten/stale tile areas and window margins can be black. Explicit 16:9 is a native rendering preview for unpatched content; auto uses GBA 16:9 marker only.
+
+
+Public Stage 3B changes (2027-01-01). Matching source/build archive:
+native-engine/third_party/gbaduo/gbaduo-clean-source.tar.gz. This later build
+ships only the data-only SameBoy palette-generator sections, not a boot
+program; generated palette data are identical. Titles/crops come from local
+cartridge frames; do not distribute any captured images with the application.
+stb image/image_write: Sean Barrett (MIT option), notices adjacent.
+The archive README records all further changes. This source replaces any older
+pre-audit GBA Duo archive; use only the archive included with this release.

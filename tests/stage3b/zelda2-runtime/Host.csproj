@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks><ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable><NoWarn>$(NoWarn);CS0162;CS0168;CS0219;CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../triforge-aot/Classic/**/*.cs" />
+    <Compile Include="../../../triforge-aot/Zelda2/**/*.cs" />
+    <Compile Include="../../../triforge-aot/CartridgeDigest.cs" />
+    <Compile Include="../../../triforge-aot/RomData/NesRoms.cs" />
+    <Compile Include="../../../triforge-aot/RomData/NesTables.cs" />
+    <EmbeddedResource Include="../../../triforge-aot/RomData/NesTables.bin" LogicalName="NesTables.bin" />
+  </ItemGroup>
+</Project>

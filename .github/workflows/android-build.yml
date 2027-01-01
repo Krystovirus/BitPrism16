@@ -1,4 +1,4 @@
-name: BitPrism16 Stage 3A Android Build & ABI v2 Audit
+name: BitPrism16 Stage 3B Android Build & ABI v2 Audit
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-and-test:
@@ -16,8 +16,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -25,11 +23,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up .NET 11 Preview SDK (for Triforge NativeAOT)
+      - name: Set up pinned .NET 11 SDK (for Triforge NativeAOT)
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-          dotnet-quality: 'preview'
+          dotnet-version: '11.0.101'
 
       - name: Install Android SDK, NDK r29 & CMake 3.31.6
         run: |
@@ -73,6 +70,31 @@ jobs:
             -ldl -o /tmp/nes_universal_smoke_test
           /tmp/nes_universal_smoke_test /tmp/fceumm_host_build/libfceumm_prism_plugin.so
 
+          g++ -std=c++20 -O2 -Iplugin-sdk/include -Inative-engine \
+            native-engine/tests/nes_tgd_firmware_test.cpp native-engine/router/runtime_router.cpp -ldl -o /tmp/tgd
+          /tmp/tgd /tmp/fceumm_host_build/libfceumm_prism_plugin.so
+          javac -d /tmp app/src/main/java/com/bitprism16/firmware/FirmwareStore.java scripts/Stage3BFirmwareImportSmoke.java
+          java -cp /tmp Stage3BFirmwareImportSmoke
+          g++ -std=c++20 scripts/stage3b_firmware_diagnostic_smoke.cpp -o /tmp/fwdiag && /tmp/fwdiag
+          g++ -std=c++20 -pthread -Inative-engine native-engine/tests/runtime_option_queue_test.cpp -o /tmp/runtime-options && /tmp/runtime-options
+          g++ -std=c++20 -Iplugin-sdk/include -Inative-engine scripts/stage3b_fds_firmware_transport_smoke.cpp native-engine/router/runtime_router.cpp -ldl -o /tmp/fdsdiag
+          /tmp/fdsdiag /tmp/fceumm_host_build/libfceumm_prism_plugin.so
+          # Actual SNES ABI and sample output, using only an original diagnostic cartridge.
+          "$CMAKE_BIN" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" -DCMAKE_BUILD_TYPE=Release \
+            -S native-engine/cores/bsnes_hd_adapter -B /tmp/bsnes_host
+          "$CMAKE_BIN" --build /tmp/bsnes_host --parallel 2
+          python3 tests/stage3b/snes-open-ipl-audio.py
+          g++ -std=c++17 -Iplugin-sdk/include native-engine/tests/bsnes_clean_inputs_test.cpp \
+            -L/tmp/bsnes_host -lbsnes_hd_plugin -Wl,-rpath,/tmp/bsnes_host -o /tmp/bsnes_inputs
+          /tmp/bsnes_inputs /tmp/bsnes-fixtures tests/stage3b/snes-open-ipl-audio.sfc
+
+      - name: Verify native Zelda II executor without commercial cartridges
+        run: |
+          set -euo pipefail
+          test -z "$(find triforge-aot -name 'Zelda2Code.Bank*.cs' -print)"
+          dotnet run --project tests/stage3b/zelda2-runtime/Host.csproj -c Release -- synthetic
+          dotnet run --project tests/stage3b/cartridge-digest/Host.csproj -c Release
+
       - name: Cross-compile Triforge Trilogy NativeAOT core (linux-bionic-arm64)
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
@@ -84,24 +106,33 @@ jobs:
             exit 1
           }
 
-      - name: Build Android Debug APK (arm64-v8a)
+      - name: Build pinned gba-duo handheld core
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+        run: |
+          export PATH="$ANDROID_HOME/cmake/3.31.6/bin:$PATH"
+          bash scripts/build_gbaduo_core.sh
+
+      - name: Build non-debuggable Android prerelease APK (arm64-v8a)
         env:
           NDK_VERSION: "29.0.14206865"
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee /tmp/gradle_build.log || {
+          ./gradlew :app:assemblePrerelease --no-daemon 2>&1 | tee /tmp/gradle_build.log || {
             grep -v ": warning " /tmp/gradle_build.log | tail -n 8 | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
 
-      - name: Verify APK contents & ABI v2 exported C symbols
+      - name: Verify notices, SNES firmware fingerprints and exported ABI v2 symbols
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/prerelease/app-prerelease.apk"
           test -f "$APK"
+          python3 scripts/verify_release_notices.py "$APK"
+          python3 scripts/verify_bsnes_release.py "$APK"
           unzip -l "$APK" > /tmp/apk_list.txt
-          for ITEM in libbitprism_engine.so libtest_prism_plugin.so libbsnes_hd_plugin.so libfceumm_prism_plugin.so libtriforge_plugin.so libtriforge_aot_core.so nes_universal_companion.json nes_smb1_companion.json; do
+          for ITEM in libgbaduo_core.so libgbaduo_plugin.so prism_handheld_relief.vert.spv licenses/gbaduo/SOURCES.txt libbitprism_engine.so libtest_prism_plugin.so libbsnes_hd_plugin.so libfceumm_prism_plugin.so libtriforge_plugin.so libtriforge_aot_core.so nes_universal_companion.json nes_smb1_companion.json; do
             grep -q "$ITEM" /tmp/apk_list.txt
             echo "Found in APK: $ITEM"
           done
@@ -109,7 +140,7 @@ jobs:
           unzip -q "$APK" 'lib/arm64-v8a/*.so' -d "$TMP_DIR"
           NM="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           READELF="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          for PLUGIN in libtest_prism_plugin.so libbsnes_hd_plugin.so libfceumm_prism_plugin.so libtriforge_plugin.so; do
+          for PLUGIN in libgbaduo_plugin.so libtest_prism_plugin.so libbsnes_hd_plugin.so libfceumm_prism_plugin.so libtriforge_plugin.so; do
             "$NM" -gD --defined-only "$TMP_DIR/lib/arm64-v8a/$PLUGIN" > "$TMP_DIR/syms.txt"
             grep -q " T bp_get_abi_version" "$TMP_DIR/syms.txt"
             grep -q " T bp_create_runtime" "$TMP_DIR/syms.txt"
@@ -129,38 +160,14 @@ jobs:
           grep -q " T tf_create" "$TMP_DIR/aot_syms.txt"
           grep -q " T tf_load_game" "$TMP_DIR/aot_syms.txt"
           grep -q " T tf_run_frame" "$TMP_DIR/aot_syms.txt"
+          grep -q " T tf_has_z2_cartridge_executor" "$TMP_DIR/aot_syms.txt"
           echo "Verified NativeAOT symbols in libtriforge_aot_core.so!"
 
-      - name: Upload Debug APK
+      - name: Upload CI prerelease artifact (not release signing)
         uses: actions/upload-artifact@v4
         with:
-          name: BitPrism16-Stage3A-arm64-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: BitPrism16-Stage3B-arm64-prerelease-apk
+          path: app/build/outputs/apk/prerelease/app-prerelease.apk
 
-      - name: Publish GitHub Pre-release (on v* tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
-          ASSET="BitPrism16-${TAG}-arm64-debug.apk"
-          cp -f app/build/outputs/apk/debug/app-debug.apk "$ASSET"
-          cat > /tmp/release_notes.md <<'EOF'
-          ## BitPrism16 Stage 3A — Universal NES / Dendy / FDS + Hybrid Vulkan HD-2D Engine (Pre-release)
-
-          ### Что нового в Stage 3A (`arm64-v8a`)
-          - **Универсальное ядро NES / Famicom / Dendy / FDS (`libfceumm_prism_plugin.so`)**: чистый сабмодуль `libretro-fceumm` (`250+` мапперов: NROM, MMC1–MMC5, UxROM, CNROM, VRC1–7, Sunsoft, Namco 163, Dendy многоигровки, UNIF, NES 2.0, FDS `.fds`) — запускает *Super Mario Bros. 1–3*, *Contra*, *Castlevania*, *Battle City (Танчики)*, *DuckTales*, *Chip 'n Dale*, *Darkwing Duck*, *TMNT*, *Ninja Gaiden*, *Mega Man*, русские переводы и хаки без ограничения 8 спрайтов в строке.
-          - **Smart 16:9 Widescreen (`384×240`) + Prism PPU Z-Tap**: перехват `ResetRL`/`PictureDone` на каждой строке развёртки — реальная расширенная геометрия из неймтейблов и живых CHR-банков на играх с вертикальным/4-экранным зеркалированием, автоцентрирование с тёмными обсидиановыми полями на одноэкранных аренах (*Battle City / Танчики*), автоотделение верхнего/нижнего HUD-сплита (Sprite-0 / MMC3) и динамический свет `PointLight2D` от снарядов/огня.
-          - **Единый 1-строчный переключатель графики и 2-экранный пульт Command Deck**: `Classic / Modern / Modern HD / UHD 3D`, `Smart 16:9 / Full 16:9 / 4:3`, `Auto / NTSC / Dendy 50Hz / PAL`, быстрые сохранения `SLOT 1–3`, переключение стороны диска `FDS` и `RESET` прямо на 2-м экране (и в Prism Overlay), плюс живые WRAM-профили для *SMB1*, *SMB3*, *Contra*, *Castlevania* и *Battle City*.
-          - **Triforge Trilogy v1.10.1 NativeAOT (`libtriforge_aot_core.so` + `libtriforge_plugin.so`) & bsnes-hd (`libbsnes_hd_plugin.so`)**: переключатель ядра `⚡ NATIVE AOT ⇄ 🎛 FCEUMM PRISM` (для Zelda 1/2) и `⚡ NATIVE AOT ⇄ 🎛 BSNES-HD` (для ALttP), 11 SPIR-V шейдеров Vulkan 1.1 PBR / Water SSR / 2D Radiance Cascades GI, поддержка драйверов Turnip и `16 KB` ELF выравнивание под Android 15+.
-          EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
-            gh release edit "$TAG" --prerelease --notes-file /tmp/release_notes.md
-          else
-            gh release create "$TAG" "$ASSET" \
-              --prerelease \
-              --title "BitPrism16 $TAG (Stage 3A Universal NES/Dendy Pre-release)" \
-              --notes-file /tmp/release_notes.md
-          fi
+      # Publishing is deliberately manual: CI debug keys and binaries differ from the
+      # verified release. Create/update release assets only after explicit QA approval.

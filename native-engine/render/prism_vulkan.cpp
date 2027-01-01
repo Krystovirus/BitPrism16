@@ -251,7 +251,9 @@ bool PrismVulkanCompositor::loadAllShaderModules(AAssetManager* mgr) {
     m_shKawaseDownFrag  = loadShaderAsset(mgr, "shaders/prism_kawase_down.frag.spv");
     m_shKawaseUpFrag    = loadShaderAsset(mgr, "shaders/prism_kawase_up.frag.spv");
     m_shTonemapAgxFrag  = loadShaderAsset(mgr, "shaders/prism_tonemap_agx.frag.spv");
-    return m_loadedShaders == 11u;
+    const bool baseComplete = m_loadedShaders == 11u;
+    m_shHandheldReliefVert = loadShaderAsset(mgr, "shaders/prism_handheld_relief.vert.spv");
+    return baseComplete; // old modes still work if the optional geometry shader cannot load
 }
 
 uint32_t PrismVulkanCompositor::findMemoryType(uint32_t typeBits, VkMemoryPropertyFlags props) const {
@@ -395,7 +397,8 @@ VkRenderPass PrismVulkanCompositor::createColorRenderPass(const std::vector<VkFo
         atts[i] = {};
         atts[i].format = formats[i];
         atts[i].samples = VK_SAMPLE_COUNT_1_BIT;
-        atts[i].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        atts[i].loadOp = finalLayout==VK_IMAGE_LAYOUT_PRESENT_SRC_KHR
+            ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         atts[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         atts[i].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         atts[i].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -446,11 +449,11 @@ VkFramebuffer PrismVulkanCompositor::createFramebuffer(VkRenderPass rp, const st
 }
 
 VkPipeline PrismVulkanCompositor::createFullscreenPipeline(VkRenderPass rp, VkPipelineLayout layout,
-                                                           VkShaderModule frag, uint32_t colorAttachments) {
+                                                           VkShaderModule frag, uint32_t colorAttachments, VkShaderModule vert) {
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[0].module = m_shFullscreenVert;
+    stages[0].module = vert ? vert : m_shFullscreenVert;
     stages[0].pName = "main";
     stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -631,9 +634,10 @@ bool PrismVulkanCompositor::createPipelinesAndDescriptors() {
     // Pass 5c AgX Tonemap layout (pipeline itself created with swapchain RenderPass)
     mkDsl({
         {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}
+        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+        {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr}
     }, m_dslTonemap);
-    mkPl(m_dslTonemap, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(TonemapPC), m_plTonemap);
+    mkPl(m_dslTonemap, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT, sizeof(TonemapPC), m_plTonemap);
 
     // Allocate & bind descriptor sets
     auto writeImg = [&](VkDescriptorSet ds, uint32_t binding, VkImageView view, VkSampler samp,
@@ -699,6 +703,7 @@ bool PrismVulkanCompositor::createPipelinesAndDescriptors() {
     m_dsBloomUp[1]   = allocDs(m_dslBloom); writeImg(m_dsBloomUp[1],   0, m_bloomUp[0].view,   m_linearSampler);
 
     m_dsTonemap = allocDs(m_dslTonemap);
+    writeImg(m_dsTonemap, 2, m_texWorldLow.view, m_nearestSampler);
     writeImg(m_dsTonemap, 0, m_hdrColor.view,   m_linearSampler);
     writeImg(m_dsTonemap, 1, m_bloomUp[1].view, m_linearSampler);
 
@@ -791,6 +796,11 @@ bool PrismVulkanCompositor::createSwapchainResources() {
     m_rpSwapchain = createColorRenderPass({m_swapFormat}, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     m_pipeTonemap = createFullscreenPipeline(m_rpSwapchain, m_plTonemap, m_shTonemapAgxFrag, 1);
 
+    if (m_shHandheldReliefVert) {
+        m_pipeHandheldRelief = createFullscreenPipeline(m_rpSwapchain, m_plTonemap, m_shTonemapAgxFrag, 1, m_shHandheldReliefVert);
+        if (!m_pipeHandheldRelief) VK_LOGE("Handheld relief pipeline unavailable; using flat Ultra");
+    }
+
     m_swapViews.resize(scCount);
     m_swapFramebuffers.resize(scCount);
     for (uint32_t i = 0; i < scCount; ++i) {
@@ -817,6 +827,7 @@ void PrismVulkanCompositor::destroySwapchainResources() {
     m_swapFramebuffers.clear();
     m_swapViews.clear();
     m_swapImages.clear();
+    if (m_pipeHandheldRelief) { vk.vkDestroyPipeline(m_device, m_pipeHandheldRelief, nullptr); m_pipeHandheldRelief = VK_NULL_HANDLE; }
     if (m_pipeTonemap) { vk.vkDestroyPipeline(m_device, m_pipeTonemap, nullptr); m_pipeTonemap = VK_NULL_HANDLE; }
     if (m_rpSwapchain) { vk.vkDestroyRenderPass(m_device, m_rpSwapchain, nullptr); m_rpSwapchain = VK_NULL_HANDLE; }
     if (m_swapchain)   { vk.vkDestroySwapchainKHR(m_device, m_swapchain, nullptr); m_swapchain = VK_NULL_HANDLE; }
@@ -871,7 +882,7 @@ void PrismVulkanCompositor::uploadLayerTexture(VkCommandBuffer cmd, GpuImage& im
     }
 
     transitionImage(cmd, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
 
     VkBufferImageCopy region{};
@@ -882,7 +893,7 @@ void PrismVulkanCompositor::uploadLayerTexture(VkCommandBuffer cmd, GpuImage& im
                                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     transitionImage(cmd, img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
                     VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
 }
 
@@ -987,20 +998,38 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
 
     auto runFsPass = [&](VkRenderPass rp, VkFramebuffer fb, uint32_t w, uint32_t h,
                          VkPipeline pipe, VkPipelineLayout pl, VkDescriptorSet ds,
-                         const void* pcData, uint32_t pcSize) {
+                         const void* pcData, uint32_t pcSize, uint32_t vertices = 3) {
         VkRenderPassBeginInfo rpbi{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
         rpbi.renderPass = rp;
         rpbi.framebuffer = fb;
         rpbi.renderArea = {{0, 0}, {w, h}};
+        VkClearValue black{}; black.color.float32[3]=1.0f;
+        const bool present=rp==m_rpSwapchain;
+        if(present){rpbi.clearValueCount=1;rpbi.pClearValues=&black;}
         vk.vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
         VkViewport vp{0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h), 0.0f, 1.0f};
         VkRect2D sc{{0, 0}, {w, h}};
+        // Native handheld aspect wins even while the Android Surface is between
+        // layouts/resizes. Never stretch/crop a 240x160 or 284x160 view.
+        if(present && m_settings.handheldSession.load(std::memory_order_relaxed)
+           && scene.canvasWidth && scene.canvasHeight) {
+            uint32_t fitW=w,fitH=h;
+            if(uint64_t(w)*scene.canvasHeight>uint64_t(h)*scene.canvasWidth)
+                fitW=std::max(1u,static_cast<uint32_t>((uint64_t(h)*scene.canvasWidth)/scene.canvasHeight));
+            else
+                fitH=std::max(1u,static_cast<uint32_t>((uint64_t(w)*scene.canvasHeight)/scene.canvasWidth));
+            const int32_t x=static_cast<int32_t>((w-fitW)/2), y=static_cast<int32_t>((h-fitH)/2);
+            vp={float(x),float(y),float(fitW),float(fitH),0.0f,1.0f};
+            sc={{x,y},{fitW,fitH}};
+        }
         vk.vkCmdSetViewport(cmd, 0, 1, &vp);
         vk.vkCmdSetScissor(cmd, 0, 1, &sc);
         vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
         vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1, &ds, 0, nullptr);
-        vk.vkCmdPushConstants(cmd, pl, VK_SHADER_STAGE_FRAGMENT_BIT, 0, pcSize, pcData);
-        vk.vkCmdDraw(cmd, 3, 1, 0, 0);
+        VkShaderStageFlags stages = VK_SHADER_STAGE_FRAGMENT_BIT;
+        if (pl == m_plTonemap) stages |= VK_SHADER_STAGE_VERTEX_BIT;
+        vk.vkCmdPushConstants(cmd, pl, stages, 0, pcSize, pcData);
+        vk.vkCmdDraw(cmd, vertices, 1, 0, 0);
         vk.vkCmdEndRenderPass(cmd);
     };
 
@@ -1138,8 +1167,10 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
         static_cast<float>(activeW) / static_cast<float>(kCanvasW),
         static_cast<float>(activeH) / static_cast<float>(kCanvasH)
     };
+    const bool relief = isUltra && m_pipeHandheldRelief && m_settings.handheldSession.load(std::memory_order_relaxed);
     runFsPass(m_rpSwapchain, m_swapFramebuffers[swapIdx], m_swapExtent.width, m_swapExtent.height,
-              m_pipeTonemap, m_plTonemap, m_dsTonemap, &tmPc, sizeof(tmPc));
+              relief ? m_pipeHandheldRelief : m_pipeTonemap, m_plTonemap, m_dsTonemap, &tmPc, sizeof(tmPc),
+              relief ? 96u * 64u * 6u : 3u);
 
     vk.vkEndCommandBuffer(cmd);
 
@@ -1205,7 +1236,7 @@ void PrismVulkanCompositor::shutdown() {
     destroySh(m_shFullscreenVert); destroySh(m_shGBufferBaseFrag); destroySh(m_shPbrTileVert);
     destroySh(m_shPbrTileFrag); destroySh(m_shWaterFrag); destroySh(m_shJfaComp);
     destroySh(m_shRadianceComp); destroySh(m_shDeferredPbrFrag); destroySh(m_shKawaseDownFrag);
-    destroySh(m_shKawaseUpFrag); destroySh(m_shTonemapAgxFrag);
+    destroySh(m_shKawaseUpFrag); destroySh(m_shTonemapAgxFrag); destroySh(m_shHandheldReliefVert);
 
     destroyImage(m_texBackdropFar); destroyImage(m_texWorldLow); destroyImage(m_texSprites);
     destroyImage(m_texForeground); destroyImage(m_texEffect); destroyImage(m_texHud);

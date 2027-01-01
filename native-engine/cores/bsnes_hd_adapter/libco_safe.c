@@ -103,5 +103,5 @@ int co_serializable(void) {
 
 #else
 // Non-ARM64 hosts (Windows x64 Fibers / Linux x86_64): delegate cleanly to upstream libco.
-#include "../../third_party/bsnes-hd/libco/libco.c"
+#include <libco/libco.c>
 #endif

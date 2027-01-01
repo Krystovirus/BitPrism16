@@ -1,12 +1,30 @@
 # BitPrism16 — Real bsnes-hd ABI v2 Plugin (libbsnes_hd_plugin.so)
-# Builds upstream DerKoun/bsnes-hd cleanly without modifying the git submodule.
+# Builds the bundled modified DerKoun/bsnes-hd sources with an open IPL and no original firmware.
 
-set(BSNES_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bsnes-hd")
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    cmake_minimum_required(VERSION 3.22.1)
+    project(bsnes_hd_standalone LANGUAGES C CXX)
+endif()
+
+# Actual corresponding source, independent of upstream submodule/network.
+set(BSNES_ARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/bsnes-clean-source.tar.gz")
+file(SHA256 "${BSNES_ARCHIVE}" BSNES_DIGEST)
+if(NOT BSNES_DIGEST STREQUAL "7c8dc0a8eefc64c6adff6d7481283834bc6d84a3dae0b85cfb989145f7d0f260")
+  message(FATAL_ERROR "bsnes sanitized source archive hash mismatch")
+endif()
+# Digest-qualified build directory avoids old/dirty upstream checkout residue.
+set(BSNES_ROOT "${CMAKE_CURRENT_BINARY_DIR}/src-${BSNES_DIGEST}")
+if(NOT EXISTS "${BSNES_ROOT}/.extracted")
+  file(MAKE_DIRECTORY "${BSNES_ROOT}")
+  file(ARCHIVE_EXTRACT INPUT "${BSNES_ARCHIVE}" DESTINATION "${BSNES_ROOT}")
+  file(WRITE "${BSNES_ROOT}/.extracted" "${BSNES_DIGEST}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${BSNES_ARCHIVE}")
 set(BSNES_SRC  "${BSNES_ROOT}/bsnes")
 set(PPU_PRISM_DIR "${CMAKE_CURRENT_BINARY_DIR}/ppu_fast_prism")
 
 if(NOT EXISTS "${BSNES_SRC}/sfc/sfc.hpp")
-    message(FATAL_ERROR "bsnes-hd submodule missing at ${BSNES_ROOT}. Run: git submodule update --init --recursive")
+    message(FATAL_ERROR "Sanitized bsnes source unpack failed: ${BSNES_ROOT}")
 endif()
 
 # Re-run configure automatically whenever patch_ppu_fast.cmake changes
@@ -46,8 +64,6 @@ set(BSNES_GB_C_SOURCES
 
 set(BSNES_CPP_SOURCES
     "${BSNES_SRC}/emulator/emulator.cpp"
-    "${BSNES_SRC}/filter/filter.cpp"
-    "${BSNES_SRC}/lzma/lzma.cpp"
 
     "${BSNES_SRC}/processor/arm7tdmi/arm7tdmi.cpp"
     "${BSNES_SRC}/processor/spc700/spc700.cpp"

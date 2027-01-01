@@ -1,10 +1,10 @@
 namespace Triforge.Zelda2;
 
 /// <summary>
-/// Zelda II's own logic (the other parts of this class, one for each bank of the cartridge's program) and what it stands on: its memory,
+/// Runs the program from the cartridge supplied by the player. No translated program banks are embedded. The system exposes its memory,
 /// its three registers, and the ways out to the picture (<see cref="Screen"/>), the sound (<see cref="Zelda2Sound"/>) and the buttons.
 /// </summary>
-public sealed partial class Zelda2Code
+public sealed class Zelda2Code
 {
     /// <summary>The game's memory, $0000 to $07FF: where Link is, what he has, every enemy.</summary>
     public readonly byte[] R = new byte[0x800];
@@ -12,6 +12,9 @@ public sealed partial class Zelda2Code
     public readonly byte[] Kept = new byte[0x2000];
 
     private readonly byte[] _prg;
+    private readonly RuntimeCpu _cpu;
+    // The old frame-state layout is intentionally retained: T, _c and _to have
+    // reserved slots in states produced by Stage 3A. No generated code is used.
     private byte A, X, Y, S, T;
     private bool C, V, _c;
     private byte _n, _z;        // what the last result was: below zero (bit 7 of _n), zero (_z)
@@ -29,7 +32,10 @@ public sealed partial class Zelda2Code
 
     public Zelda2Code(byte[] prg, byte[] chr, int soundRate)
     {
+        if (prg is null || prg.Length < 8 * 0x4000) throw new ArgumentException("Expected 8 complete program banks.", nameof(prg));
+        if (chr is null || chr.Length < 0x2000) throw new ArgumentException("Expected cartridge graphics.", nameof(chr));
         _prg = prg;
+        _cpu = new RuntimeCpu(this);
         Screen = new Screen(chr);
         Sound = new Zelda2Sound(prg, soundRate);
         Start();
@@ -44,7 +50,7 @@ public sealed partial class Zelda2Code
         Screen.Reset();
         (A, X, Y, S, C, V, _n, _z) = (0, 0, 0, 0xFF, false, false, 0, 1);
         Bank = 5;
-        Outside(ResetMemory);
+        Call(0xA6A0);
     }
 
     /// <summary>One frame, a sixtieth of a second: what the game does each time the screen has been drawn, then the loading of a place when one is asked for.</summary>
@@ -55,7 +61,7 @@ public sealed partial class Zelda2Code
         {
             byte before = S;
             Push(0xFF); Push(0xFF); Push((byte)(Flags & 0xEF));
-            TheFrame();
+            Run(Read(0xFFFA) | Read(0xFFFB) << 8, isNmi: true);
             if (S != before)
                 throw new InvalidOperationException($"Zelda II: the frame did not end where it began (mode {R[0x736]}, bank {Bank}).");
         }
@@ -63,18 +69,25 @@ public sealed partial class Zelda2Code
         if (R[0x736] is 0x08 or 0x14 && R[0x76C] == 1)
         {
             R[0x100] = 0x40;
-            Outside(LoadPlace);
+            Call(0xC4CB);
             R[0x100] = 0xC0;
         }
         Sound.EndFrame();
     }
 
-    private void Outside(Action routine)
+    // Entry points name only locations in a supported user-provided cartridge.
+    // A subroutine returns to the host via RTS (or RTI for the frame NMI).
+    // We never embed guest instructions, compiled bank translations or assets.
+    private void Call(int address)
     {
         From(0xFFFE);
-        routine();
-        if (_to != 0xFFFE)
-            throw new InvalidOperationException($"Zelda II: a routine ended at {_to:X4} (mode {R[0x736]}, bank {Bank}).");
+        Run(address);
+    }
+
+    private void Run(int address, bool isNmi = false)
+    {
+        _cpu.Run(address, isNmi);
+        _to = 0xFFFE;
     }
 
     /// <summary>Where the three game files are in <see cref="Kept"/> (from $6000), with their copies.</summary>
@@ -88,7 +101,7 @@ public sealed partial class Zelda2Code
         var before = R[..0x10];
         (byte a, byte x, byte y, int bank) = (A, X, Y, Bank);
         Bank = 5;
-        Outside(SaveFile);
+        Call(0xB9CA);
         before.CopyTo(R, 0);
         (A, X, Y, Bank) = (a, x, y, bank);
     }
@@ -151,7 +164,7 @@ public sealed partial class Zelda2Code
             Bank = R[0x769] & 7;
             _beside = true;
             From(0xFFFE);
-            At_7D5A7();
+            Run(0xD5A7);
             R.AsSpan(0x200, 0x100).CopyTo(sprites);
         }
         catch (Exception e) when (e is InvalidOperationException or IndexOutOfRangeException) { done = false; }
@@ -168,45 +181,60 @@ public sealed partial class Zelda2Code
 
     // A call keeps where it comes from in the game's own memory, as the console does: some routines take it away, to end the one that called them too.
     private void From(int back) { Push((byte)(back >> 8)); Push((byte)back); }
-    private void Back() { int low = Pull(); _to = low | Pull() << 8; }
-    private void BackFromFrame() { Flags = Pull(); Back(); }
+    private void Push(byte value) => R[0x100 + S--] = value;
+    private byte Flags => (byte)(0x20 | (C ? 1 : 0) | (V ? 0x40 : 0) | (_n & 0x80) | (_z == 0 ? 2 : 0));
 
-    private void Push(byte v) => R[0x100 + S--] = v;
-    private byte Pull() => R[0x100 + ++S];
-
-    /// <summary>The routine at an address the game worked out, in the bank that is in.</summary>
-    private void Go(int at)
+    private sealed class RuntimeCpu(Zelda2Code host) : Triforge.Classic.Processor
     {
-        bool gone = at >= 0xC000 ? GoIn7(at) : Bank switch { 0 => GoIn0(at), 1 => GoIn1(at), 2 => GoIn2(at), 3 => GoIn3(at), 4 => GoIn4(at), 5 => GoIn5(at), 6 => GoIn6(at), _ => GoIn7(at) };
-        if (!gone)
-            Lost(at);
+        private bool _statusBit;
+        protected override byte[] StackPageMemory => host.R;
+        protected override int Read(int address) =>
+            _statusBit && (address & 0xFFFF) == 0x2002 && !host._beside
+                ? host.Screen.AfterCounters() : host.Read(address);
+        protected override void Write(int address, int value) => host.Write(address, (byte)value);
+
+        // Official NMOS 6502 opcodes, excluding BRK: guest BRK is an error at
+        // this subroutine-level boundary, never a successful host return.
+        private static bool Supported(int op)
+        {
+            if ((op & 3) == 1) return op != 0x89;
+            return op is 0x06 or 0x08 or 0x0A or 0x0E or 0x10 or 0x16 or 0x18 or 0x1E
+                or 0x20 or 0x24 or 0x26 or 0x28 or 0x2A or 0x2C or 0x2E or 0x30 or 0x36 or 0x38 or 0x3E
+                or 0x40 or 0x46 or 0x48 or 0x4A or 0x4C or 0x4E or 0x50 or 0x56 or 0x58 or 0x5E
+                or 0x60 or 0x66 or 0x68 or 0x6A or 0x6C or 0x6E or 0x70 or 0x76 or 0x78 or 0x7E
+                or 0x84 or 0x86 or 0x88 or 0x8A or 0x8C or 0x8E or 0x90 or 0x94 or 0x96 or 0x98 or 0x9A
+                or 0xA0 or 0xA2 or 0xA4 or 0xA6 or 0xA8 or 0xAA or 0xAC or 0xAE or 0xB0 or 0xB4 or 0xB6
+                or 0xB8 or 0xBA or 0xBC or 0xBE or 0xC0 or 0xC4 or 0xC6 or 0xC8 or 0xCA or 0xCC or 0xCE
+                or 0xD0 or 0xD6 or 0xD8 or 0xDE or 0xE0 or 0xE4 or 0xE6 or 0xE8 or 0xEA or 0xEC or 0xEE
+                or 0xF0 or 0xF6 or 0xF8 or 0xFE;
+        }
+
+        public void Run(int address, bool isNmi)
+        {
+            (_a, _x, _y, _s, _pc) = (host.A, host.X, host.Y, host.S, address);
+            (_c, _v, _n, _z) = (host.C, host.V, (host._n & 128) != 0, host._z == 0);
+            _i = (host.T & 4) != 0; _d = (host.T & 8) != 0;
+            const int budget = 1_000_000;
+            int steps = 0, lastOpcode = -1;
+            for (; _pc != 0xFFFF; steps++)
+            {
+                if (_pc < 0x8000 || _pc > 0xFFFF || steps >= budget)
+                    throw new InvalidOperationException($"Zelda II cartridge routine did not return (bank {host.Bank}, PC {_pc:X4}).");
+                int op = lastOpcode = host.Read(_pc);
+                if (!Supported(op))
+                    throw new InvalidOperationException($"Unsupported opcode {op:X2} at bank {host.Bank}, PC {_pc:X4}.");
+                // The native renderer's split occurs when BIT polls PPUSTATUS
+                // for sprite-zero hit; ordinary loads still read normal status.
+                _statusBit = op == 0x2C;
+                Step();
+            }
+            if (steps == 0 || lastOpcode != (isNmi ? 0x40 : 0x60) || ((_s - host.S) & 255) != (isNmi ? 3 : 2))
+                throw new InvalidOperationException("Zelda II cartridge routine did not return through its expected call frame.");
+            (host.A, host.X, host.Y, host.S) = ((byte)_a, (byte)_x, (byte)_y, (byte)_s);
+            (host.C, host.V, host._n, host._z) = (_c, _v, (byte)(_n ? 128 : 0), (byte)(_z ? 0 : 1));
+            host.T = (byte)((_i ? 4 : 0) | (_d ? 8 : 0));
+        }
     }
-
-    private void Lost(int at) => throw new InvalidOperationException($"Zelda II: no routine at {at:X4} of bank {Bank} (mode {R[0x736]}, routine {R[0x73D]}).");
-
-    private byte Flags
-    {
-        get => (byte)(_n & 0x80 | (V ? 0x40 : 0) | 0x30 | (_z == 0 ? 2 : 0) | (C ? 1 : 0));
-        set { _n = value; V = (value & 0x40) != 0; _z = (byte)(~value & 2); C = (value & 1) != 0; }
-    }
-
-    // ---- Sums
-
-    private void Add(byte v)
-    {
-        int sum = A + v + (C ? 1 : 0);
-        V = ((A ^ sum) & (v ^ sum) & 0x80) != 0;
-        C = sum > 0xFF;
-        A = (byte)sum;
-    }
-
-    private void AddOnly(byte v) => A = (byte)(A + v + (C ? 1 : 0));
-    private void Sub(byte v) => Add((byte)~v);
-    private void SubOnly(byte v) => A = (byte)(A - v - (C ? 0 : 1));
-
-    // ---- Memory
-
-    private int Word(int at) => at < 0xFF ? R[at] | R[at + 1] << 8 : Read(at) | Read(at == 0xFF ? 0 : at + 1) << 8;
 
     /// <summary>A byte of the game's memory, of what is kept, or of the cartridge.</summary>
     public byte Read(int at)

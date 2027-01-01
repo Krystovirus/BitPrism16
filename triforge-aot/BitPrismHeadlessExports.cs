@@ -153,6 +153,11 @@ internal sealed unsafe class TriforgeSession : IDisposable
         if (ver == null || (ver.Game != ZeldaGameId.Zelda1 && ver.Game != ZeldaGameId.Zelda2))
             return false;
 
+        // GameActivity selects ordinary FCEUmm if native hooks cannot safely
+        // run on this particular cartridge. Never execute relocated table data.
+        if (ver.Game == ZeldaGameId.Zelda2 && !nesRom.CanRunZelda2Hooks)
+            return false;
+
         // Ensure Ppu static env exists as ClassicEngine expects
         ZeldaRtl.Env ??= new ZeldaEnv { ppu = new Ppu() };
         ZeldaRtl.Env.ppu ??= new Ppu();
@@ -167,7 +172,7 @@ internal sealed unsafe class TriforgeSession : IDisposable
         _classic = ver.Game switch
         {
             ZeldaGameId.Zelda1 => new Zelda1Game(nesRom.Prg, ver.Language, _classicSaveDir, kAudioRate),
-            ZeldaGameId.Zelda2 => new Zelda2Game(nesRom.Prg, nesRom.Chr, _classicSaveDir, kAudioRate),
+            ZeldaGameId.Zelda2 => new Zelda2Game(nesRom.Prg, nesRom.Chr, _classicSaveDir, kAudioRate, nesRom.ExecutablePrg),
             _ => null
         };
         if (_classic == null) return false;
@@ -889,6 +894,10 @@ public static unsafe class BitPrismHeadlessExports
         if (handle == 0) return null;
         return GCHandle.FromIntPtr(handle).Target as TriforgeSession;
     }
+
+    // Optional additive capability; packagers can reject stale NativeAOT binaries.
+    [UnmanagedCallersOnly(EntryPoint = "tf_has_z2_cartridge_executor")]
+    public static uint HasZelda2CartridgeExecutor() => 1u;
 
     [UnmanagedCallersOnly(EntryPoint = "tf_get_abi_version")]
     public static uint GetAbiVersion() => 2u;

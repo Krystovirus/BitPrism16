@@ -1,0 +1,7 @@
+/* nall
+ * author: byuu
+ * license: ISC
+ *
+ * nall is a header library that provides both fundamental and useful classes
+ * its goals are portability, consistency, minimalism and reusability
+ */

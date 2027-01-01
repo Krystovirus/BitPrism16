@@ -49,6 +49,9 @@ object NativeEngine {
         dualScreenActive: Boolean
     ): Boolean = nativeLaunchSession(pluginSoPath, romBytes, romPath, saveDir, dualScreenActive)
 
+    fun lastLaunchFirmwareError(): String = nativeLastLaunchFirmwareError()
+    private external fun nativeLastLaunchFirmwareError(): String
+
     fun stopSession() = nativeStopSession()
     fun resetSession() = nativeResetSession()
     fun updateInput(buttons: Int, stickX: Short = 0, stickY: Short = 0) = nativeUpdateInput(buttons, stickX, stickY)
@@ -59,6 +62,12 @@ object NativeEngine {
     fun getActiveRuntimeName(): String = nativeGetActiveRuntimeName()
     fun exportSaveData(): ByteArray? = nativeExportSaveData()
     fun importSaveData(data: ByteArray): Boolean = nativeImportSaveData(data)
+
+    /** [generation,width,height,ARGB pixels...] or null if unchanged; zero dimensions invalidate. */
+    external fun nativeCopySecondaryFrame(lastGeneration: Long): IntArray?
+
+    /** Latest primary frame dimensions packed as width << 16 | height; 0 until available. */
+    external fun nativeGetPrimarySize(): Int
 
     private external fun nativeInitRenderer(
         assetManager: AssetManager,

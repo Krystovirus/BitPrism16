@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Security.Cryptography;
 
 namespace Triforge.RomData;
 
@@ -43,7 +42,7 @@ public sealed class Rom
         // Remove the SMC header? (a ROM is whole 32 KB banks: a translation may be larger than 1 MB, 1.5 MB)
         if ((rom.Length & 0x7fff) == 0x200)
             rom = rom.AsSpan(0x200).ToArray();
-        string hash = Convert.ToHexString(SHA1.HashData(rom));
+        string hash = Convert.ToHexString(CartridgeDigest.Sha1(rom));
         RomVersion version = RomVersions.Find(hash);
         // Workaround for swedish rom with broken size
         if (version?.Language == "sv" && rom.Length == 0x10083b)

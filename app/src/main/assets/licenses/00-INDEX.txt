@@ -1,0 +1,56 @@
+BitPrism16 | Licenses • Лицензии
+Copyright BitPrism16 contributors. The project's own original source code is
+licensed under GNU GPL version 3 only (GPL-3.0-only). No warranty is provided,
+to the extent permitted by law. The code is free software: see
+bitprism/COPYING-GPL-3.0.txt for your rights to use, modify and redistribute it.
+
+The project's license is not an assertion of ownership of external works.
+Third-party files keep their own copyright notices and licenses; their terms
+are in the component folders below and in the matching source distribution.
+No license to game ROMs, third-party firmware, artwork or trademarks is granted.
+The compatibility CSV is the project author's title-level observations, not a
+redistribution of cartridge data or a guarantee of playability.
+
+Source: https://github.com/Krystovirus/BitPrism16/releases
+Use the release matching your version, not the latest source branch. Download
+the accompanying complete corresponding source with the APK. The release tree includes the modified portable source archives for all three
+emulator cores and the scripts that build their exact published versions.
+
+gbaduo/ — GBA Duo v1.0.1 e2a52188f0ebe5689b8ee97db3a1638eadec917a
+(GPLv3); mGBA 143adf5aa2a60c6036810b0cd72445e13d74b0e6 (MPL-2.0),
+11 mGBA patches, 3 integration patches and the public-distribution changes. Includes MIT, BSD, zlib and other
+component-specific notices. The source bundle contains build scripts, preferred
+sources, including the SameBoy palette source, patches and notices.
+
+bsnes/ — bsnes-hd, based on DerKoun/bsnes-hd
+fc26b25ea236f0f877f0265d2a2c37dfd93dfde9, GPLv3; SameBoy MIT,
+libco and nall ISC. Also see bsnes-clean/ for the MIT replacement SPC IPL,
+LGPL S-DSP and source notices for the actual sanitized build.
+https://github.com/DerKoun/bsnes-hd/tree/fc26b25ea236f0f877f0265d2a2c37dfd93dfde9
+
+fceumm/ — FCEUmm, based on libretro/libretro-fceumm
+dac51b8e48afffb0532190972b94e4a5aea7d6f1. See source file headers, AUTHORS
+and upstream GPLv2 text. Files granting GPLv2 or any later version permit
+version 3 for the combined work. VRC7/emu2413 and libretro interfaces carry
+MIT notices; PIC16C5x has a BSD notice. NTSC source notices also retained.
+https://github.com/libretro/libretro-fceumm/tree/dac51b8e48afffb0532190972b94e4a5aea7d6f1
+
+triforge/ — notices for the Triforge integration and its Loz_enhanced dependency
+are kept separately (MIT and Apache 2.0 respectively; see individual files).
+The checked-in preferred source for the NativeAOT build is triforge-aot/.
+See triforge/COMPONENT-PROVENANCE.txt for ALttP, Zelda1 and Noto notices.
+https://github.com/Lejiww/Triforge
+https://github.com/aldonunez/Loz_enhanced
+
+maven/ — AndroidX, Kotlin, coroutines and other Gradle-resolved coordinates.
+The prereleaseRuntimeClasspath resolution matched the QA debug graph.
+The inventory includes platform metadata, not necessarily executable code from
+every coordinate. The Guava license is inherited from its parent POM.
+
+toolchains/ — exact shipped .NET NativeAOT runtime pack (11.0.1), and NDK r29
+(29.0.14206865) notices for libc++ and the toolchain. Inclusion of a notice
+does not imply the complete SDK/toolchain is distributed in the APK.
+
+Собственный код BitPrism16: GNU GPL версии 3, без гарантии в пределах,
+допустимых законом. Права сторонних авторов сохраняются. Полный исходный код
+для установленной версии ищите в том же релизе GitHub, что и APK.

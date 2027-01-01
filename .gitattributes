@@ -1,2 +1,9 @@
 *.sh text eol=lf
 gradlew text eol=lf
+
+# Preserve original user compatibility evidence byte-for-byte (UTF-8 BOM, CRLF)
+docs/compatibility/duo_wide_compatibility-original.csv -text -diff
+
+# Preserve exact upstream attribution texts across LF/CRLF hosts.
+LICENSE -text
+app/src/main/assets/licenses/** -text

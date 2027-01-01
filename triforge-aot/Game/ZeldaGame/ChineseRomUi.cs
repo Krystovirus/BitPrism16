@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
 namespace Triforge.ZeldaGame;
 
 // ROM-backed Chinese name and file-select UI. The ROM is read beside the
@@ -56,7 +55,7 @@ internal static class ChineseRomUi
         if (!File.Exists(file))
             return;
         byte[] candidate = File.ReadAllBytes(file);
-        if (candidate.Length != 0x200000 || Convert.ToHexString(SHA1.HashData(candidate)) != SupportedSha1)
+        if (candidate.Length != 0x200000 || Convert.ToHexString(CartridgeDigest.Sha1(candidate)) != SupportedSha1)
             return;
         rom = candidate;
         glyphSources = new int[2048];

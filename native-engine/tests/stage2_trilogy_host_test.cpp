@@ -207,31 +207,33 @@ bool testRom(const std::string& pluginPath,
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        std::printf("Usage: stage2_trilogy_host_test <triforge_plugin_dll> <temp_save_dir>\n");
+    if (argc != 6) {
+        std::printf("Usage: stage2_trilogy_host_test <triforge_plugin_dll> <new_temp_save_dir> <user_alttp.sfc> <user_zelda1.nes> <user_zelda2.nes>\n");
         return 2;
     }
     const std::string pluginPath = argv[1];
     const std::string saveDir    = argv[2];
-    std::filesystem::create_directories(saveDir);
+    if (std::filesystem::exists(saveDir) || !std::filesystem::create_directories(saveDir)) {
+        std::fprintf(stderr,"Refusing to overwrite an existing saves folder. Supply a new temporary directory.\n"); return 2;
+    }
 
     bool ok = true;
     ok &= testRom(
         pluginPath, saveDir,
         "A Link to the Past (RU Chief-Net SNES)",
-        "C:\\Users\\Krystovirus\\Downloads\\Telegram Desktop\\Legend of Zelda. The - A Link to the Past [T+Rus_Chief-Net].smc",
+        argv[3],
         426u, 240u, 131072u, 1500, true);
 
     ok &= testRom(
         pluginPath, saveDir,
         "The Legend of Zelda (1986 RU ZELDA64RUS NES)",
-        "C:\\Users\\Krystovirus\\Downloads\\Telegram Desktop\\Legend_of_Zelda_U_V1_0_T_Rus1_3_ZELDA64RUS_14_01_2013\\Legend of Zelda, The (USA).nes",
+        argv[4],
         384u, 240u, 2048u, 90, false);
 
     ok &= testRom(
         pluginPath, saveDir,
         "Zelda II: The Adventure of Link (RU ZELDA64RUS NES)",
-        "C:\\Users\\Krystovirus\\Downloads\\Telegram Desktop\\Zelda_II_Adventure_of_Link_U_T_Rus1_1_ZELDA64RUS_27_03_2013\\Zelda II - The Adventure of Link (USA).nes",
+        argv[5],
         384u, 240u, 2048u, 90, false);
 
     if (!ok) {

@@ -1,0 +1,29 @@
+Triforge 1.10.1 family; see the project's checked-in triforge-aot/ tree for
+the actual source used. This is a headless target, not a distribution of the
+whole standalone Triforge application. The complete upstream NOTICE is included
+for attribution; it also describes desktop-only components not in this APK.
+
+Triforge v1.10.1: original MIT text from Lejiww/Triforge at
+f13543496e8a330658cd05c37acc5a775ce9bea8; LICENSE blob
+8dfc4c11534aac6eaba5414edeefc507cf73cd1d. Upstream third-party notice blob
+e39b88b9d24da8b392dae5c495074314b568957c. Derivative components and files
+are not claimed to be newly licensed by BitPrism16.
+
+The ALttP implementation credits snesrev/zelda3. Its LICENSE.txt contains
+both the MIT grant and ancillary Opus conditions. Preserved text verified at
+45a149d8b4bb8098f53d1009f76e76e7d8b79bbf, blob
+c58f6c8621360a8398598b0d199ed2eaec288ccb. This pins the notice, not an
+unverified claim that the C# source was generated from that exact C tree.
+
+Zelda1/Extract: Loz_enhanced and related work, copyright Aldo Nunez,
+Apache-2.0. Preserve the dedicated Zelda1 NOTICE, including its component
+credits. Noto Sans CJK UI glyph subset: copyright Adobe, SIL OFL 1.1;
+verified original font hash and grant are provided adjacent to this file.
+
+Zelda II: the former eight static translated cartridge-program banks are
+not distributed. This release-side GPL-3.0-only modification interprets the
+player's locally supplied executable PRG bytes using a CPU executor built
+on Triforge's existing processor and native presentation code. The upstream
+framework retains its applicable notices. The program itself is not
+relicensed or supplied. Only validated executable layouts enable native
+hooks; otherwise the ordinary NES core can serve the cartridge.
