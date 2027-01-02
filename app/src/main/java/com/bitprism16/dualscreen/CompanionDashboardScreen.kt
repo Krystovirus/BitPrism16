@@ -1,6 +1,8 @@
 package com.bitprism16.dualscreen
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,6 +74,7 @@ fun CompanionDashboardScreen(
 ) {
     val live by poller.state.collectAsState()
     val haptic = LocalHapticFeedback.current
+    val readOnly = config.layoutMode == "readonly_deck"
     val isZeldaMode = config.layoutMode == "zelda_map"
     var showDeckTab by remember(config.gameId) { mutableStateOf(!isZeldaMode) }
 
@@ -169,7 +172,7 @@ fun CompanionDashboardScreen(
                             .clickable { showDeckTab = !showDeckTab }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
-                } else if (config.telemetryBadges.isNotEmpty()) {
+                } else if (config.telemetryBadges.isNotEmpty() && !readOnly) {
                     config.telemetryBadges.forEach { badge ->
                         val raw = live.intVal(badge.key, 0)
                         val displayVal = (raw + badge.offset).coerceAtLeast(0)
@@ -192,6 +195,25 @@ fun CompanionDashboardScreen(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
+                }
+            }
+        }
+
+        if (readOnly) {
+            // Game state 8 is active play and 15 is pause in Super Metroid.
+            // Avoid reporting its intro/demo inventory as player inventory.
+            val ready = config.telemetryBadges.all { it.key in live.values } &&
+                (config.gameId != "snes_ds_super_metroid" || live.values["scene"] in listOf(8,15)) &&
+                !(!state.isNesSession && live.values.size > 1 && live.values.values.all { it == 0x55 })
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                config.telemetryBadges.forEach { badge ->
+                    val value = if (ready) (live.intVal(badge.key) + badge.offset).toString() else "—"
+                    Text("${badge.label}  $value", color = PrismAmber, fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp, modifier = Modifier.background(PrismCard, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
         }

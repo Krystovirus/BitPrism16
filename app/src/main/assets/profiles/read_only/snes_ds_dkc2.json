@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "game_id": "snes_ds_dkc2",
+  "title": "Donkey Kong Country 2: Diddy's Kong Quest",
+  "layout_mode": "readonly_deck",
+  "poll_rate_hz": 10,
+  "safe_write_guard": {
+    "binding": "lives",
+    "allowed_values": []
+  },
+  "memory_bindings": {
+    "lives": {
+      "domain": "WRAM",
+      "addr": "0x08BE",
+      "type": "u16_le"
+    },
+    "banana_coins": {
+      "domain": "WRAM",
+      "addr": "0x08CA",
+      "type": "u16_le"
+    },
+    "kremkoins": {
+      "domain": "WRAM",
+      "addr": "0x08CC",
+      "type": "u16_le"
+    },
+    "dk_coins": {
+      "domain": "WRAM",
+      "addr": "0x08CE",
+      "type": "u16_le"
+    }
+  },
+  "telemetry_badges": [
+    {
+      "key": "lives",
+      "label": "ЖИЗНИ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "banana_coins",
+      "label": "МОНЕТЫ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "kremkoins",
+      "label": "КРЕМКОИНЫ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "dk_coins",
+      "label": "МОНЕТЫ DK",
+      "icon": "•",
+      "offset": 0
+    }
+  ],
+  "quick_equip_slots": []
+}

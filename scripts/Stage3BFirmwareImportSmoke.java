@@ -20,6 +20,10 @@ public class Stage3BFirmwareImportSmoke {
         catch (IOException expected) { checks++; }
     }
     public static void main(String[] args) throws Exception {
+        for (FirmwareStore.Slot slot : FirmwareStore.Slot.values()) {
+            boolean optional = java.util.Set.of("DSP1","DSP1B","DSP2","DSP4","CX4","ST010","TGD","SGB1","SGB2").contains(slot.name());
+            check(slot.hasBuiltInSupport()==optional);
+        }
         Path directory = Files.createTempDirectory("bp-firmware-smoke-");
         File root = directory.toFile();
         try {

@@ -58,7 +58,7 @@ class CompanionMemoryPoller(
 
     fun writeBindingByte(bindingName: String, value: Int): Boolean {
         val cur = _state.value
-        if (!cur.safeToWrite) return false
+        if (config.layoutMode == "readonly_deck" || !cur.safeToWrite) return false
         val bind = config.bindings[bindingName] ?: return false
         return NativeEngine.writeMemory(bind.domain, bind.address, byteArrayOf((value and 0xFF).toByte()))
     }

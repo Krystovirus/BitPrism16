@@ -1,3 +1,5 @@
+> **0.3.2 Restored** | [Private build, installation, firmware and tests](../RESTORED-RU.md). The historical Stage 3B notes below describe the base release.
+
 # Local firmware import / Импорт локальных firmware
 
 In the ROM library, open **Firmware** (in the platform tab strip). For a specific slot, press **Импорт** (Import) or **Заменить** (Replace). Android's document picker lets you choose your own legally obtained file. BitPrism16 does not download firmware, request broad storage access, or bundle proprietary firmware. No file-picker grant is persisted. Reopen the game after importing; configured files live in the app-private `filesDir/saves/firmware` directory, except the FDS BIOS which retains FCEUmm's existing `filesDir/saves/disksys.rom` location. Back up files you own separately before uninstalling.

@@ -29,6 +29,10 @@ public final class FirmwareStore {
             this.first = first;
             this.second = second;
         }
+        public boolean hasBuiltInSupport() {
+            return this == DSP1 || this == DSP1B || this == DSP2 || this == DSP4
+                    || this == CX4 || this == ST010 || this == TGD || this == SGB1 || this == SGB2;
+        }
         public String sizeDescription() {
             if (first == second) return first + " B";
             if (this == SGB_CART) return "32 KiB–8 MiB";

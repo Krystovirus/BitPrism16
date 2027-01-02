@@ -1,0 +1,290 @@
+diff --git a/gba-duo/src/emu.c b/gba-duo/src/emu.c
+index 8dcab2b..6ce553a 100644
+--- a/gba-duo/src/emu.c
++++ b/gba-duo/src/emu.c
+@@ -29,6 +29,7 @@
+ #include <mgba-util/crc32.h>
+ #include "trace.h"
+ #include "profiles.h"
++#include "gta_wide_ground.h"
+ #include <stdarg.h>
+ #include <stddef.h>
+ #include <sys/stat.h>
+@@ -3299,9 +3300,21 @@ bool emu_wide_find(const Emu* e, EmuWide* out) {
+ 	return emu_wide_parse((const uint8_t*) gba->memory.rom, gba->memory.romSize, out);
+ }
+ 
++#define GTA_GROUND_MARGIN 22
++#define GTA_GROUND_PIXELS (GTA_GROUND_MARGIN * GBA_H)
++typedef struct {
++    bool eligible, ready;
++    unsigned nextY, verified, unique;
++    uint8_t seen[256];
++    uint8_t valid[2][GTA_GROUND_PIXELS];
++    uint32_t color[2][GTA_GROUND_PIXELS];
++} GtaGroundFrame;
++
+ typedef struct {
+ 	bool installed;
+ 	bool on; /* drawing the margins (installed stays: emu_wide_set off keeps the hooks, idle) */
++    bool gtaGroundIdentity;
++    GtaGroundFrame gtaGround;
+ 	struct GBA* gba;
+ 	struct GBAVideoRenderer* main;
+ 	int w, h, mx, my;
+@@ -3412,6 +3425,95 @@ static void wide_oam(struct GBAVideoRenderer* r, uint32_t i) {
+ 		wide.ext[k].d.writeOAM(&wide.ext[k].d, i);
+ 	}
+ }
++/* Restore only absent GTA ground on the two renderer-owned wings. The centre
++ * and every already drawn sprite/background pixel stay untouched. Validate the
++ * local ROM layout by exact live BG2 texel comparisons for the complete frame
++ * before any candidate is exposed. */
++static bool wide_gta_identity(Emu* e) {
++    static const uint8_t sha[20]={0x80,0xad,0xc0,0xe2,0x36,0x59,0x86,0xcf,0x93,0x69,
++                                  0x33,0x84,0x9e,0x35,0x42,0x3f,0xe9,0x1a,0x7b,0x3e};
++    uint8_t actual[20]={0};
++    if (e->romCrc!=0x2397e619u || memcmp(e->gameCode,"BGTP",4) || !e->core || !e->core->checksum) return false;
++    e->core->checksum(e->core,actual,mCHECKSUM_SHA1);
++    return !memcmp(actual,sha,sizeof(actual));
++}
++
++static bool wide_gta_mode(const struct GBAVideoSoftwareRenderer* r) {
++    const struct GBAVideoSoftwareBackground* b=&r->bg[2];
++    return GBARegisterDISPCNTGetMode(r->dispcnt)==1 && !(r->dispcnt&0xe080) &&
++           b->enabled==4 && b->size==2 && b->overflow && !b->mosaic &&
++           b->screenBase==0xb000 && b->charBase==0xc000 &&
++           r->blendEffect==0 && (r->normalPalette[0]&0xffffffu)==0xff00ffu;
++}
++
++static bool wide_gta_texel(const struct GBAVideoSoftwareRenderer* r,int x,int32_t* u,int32_t* v,
++                           uint8_t* id,uint8_t* index) {
++    const struct GBAVideoSoftwareBackground* b=&r->bg[2];
++    int32_t sx=b->sx-b->dmx+x*b->dx,sy=b->sy-b->dmy+x*b->dy;
++    const unsigned ix=(unsigned)sx&0x1ffffu,iy=(unsigned)sy&0x1ffffu;
++    const uint8_t* vram=(const uint8_t*)r->d.vram;
++    if(!vram)return false;
++    *u=sx>>8;*v=sy>>8;
++    *id=vram[b->screenBase+(ix>>11)+(((iy>>7)&0x7f0)<<2)];
++    *index=vram[b->charBase+((unsigned)*id<<6)+((iy&0x700)>>5)+((ix&0x700)>>8)];
++    return true;
++}
++
++static void wide_gta_scanline(struct GBAVideoRenderer* source,int y) {
++    GtaGroundFrame* f=&wide.gtaGround;
++    if(!wide.gtaGroundIdentity || wide.vert || wide.mx!=GTA_GROUND_MARGIN)return;
++    if(y==0){memset(f,0,sizeof(*f));f->eligible=true;}
++    if(!f->eligible || (unsigned)y!=f->nextY){f->eligible=f->ready=false;return;}
++    f->nextY++;
++    struct GBAVideoSoftwareRenderer* main=(void*)source;
++    if(!wide_gta_mode(main) || !wide_gta_mode(&wide.ext[0]) || !wide_gta_mode(&wide.ext[1])) {
++        f->eligible=f->ready=false;return;
++    }
++    const uint32_t* ram=wide.gba->memory.wram;
++    GtaGroundMap map;
++    if(!ram || !gta_ground_map(&map,(const uint8_t*)wide.gba->memory.rom,wide.gba->memory.romSize,
++          ram[0x1ce58/4],ram[0x1ce5c/4],ram[0x1ce74/4],ram[0x1ce60/4],ram[0x1ce64/4],ram[0x1ce68/4])){
++        f->eligible=f->ready=false;return;
++    }
++    // Raw BG2, not composite pixels: foreground buildings, people or HUD can
++    // cover the ground in the centre and must not affect the calibration.
++    for(int x=3;x<GBA_W;x+=13){
++        int32_t u,v;uint8_t id,index,world;
++        if(!wide_gta_texel(main,x,&u,&v,&id,&index)){f->eligible=f->ready=false;return;}
++        if(!id || !index)continue;
++        if(!gta_ground_texel(&map,u,v,&world) || world!=index){f->eligible=f->ready=false;return;}
++        ++f->verified;
++        if(!f->seen[id]){f->seen[id]=1;++f->unique;}
++    }
++    const struct GBAVideoSoftwareBackground* mb=&main->bg[2];
++    for(int k=0;k<2;k++){
++        struct GBAVideoSoftwareRenderer* er=&wide.ext[k];
++        const struct GBAVideoSoftwareBackground* b=&er->bg[2];
++        // Require the real unwrapped affine coordinate, not merely a match
++        // modulo the 512 texel VRAM ring. World sampling must never wrap it.
++        if(b->sx-b->dmx!=mb->sx-mb->dmx+wide.d[k]*mb->dx ||
++           b->sy-b->dmy!=mb->sy-mb->dmy+wide.d[k]*mb->dy ||
++           b->dx!=mb->dx || b->dy!=mb->dy){f->eligible=f->ready=false;return;}
++        for(int x=0;x<GTA_GROUND_MARGIN;x++){
++            int rx=k?GBA_W-GTA_GROUND_MARGIN+x:x;
++            uint32_t before=wide.buf[k][y*GBA_W+rx];
++            // A colour sentinel by itself is insufficient. Require genuine
++            // untouched backdrop with absent BG2 tile0 AND colour index0.
++            if((before&FLAG_UNWRITTEN)!=FLAG_UNWRITTEN ||
++               (before&0xffffffu)!=(er->normalPalette[0]&0xffffffu))continue;
++            int32_t u,v;uint8_t id,index,world;
++            if(!wide_gta_texel(er,rx,&u,&v,&id,&index) || id || index)continue;
++            if(!gta_ground_texel(&map,u,v,&world) || !world)continue;
++            size_t pos=(size_t)y*GTA_GROUND_MARGIN+x;
++            f->color[k][pos]=er->normalPalette[world] | (b->flags&FLAG_ORDER_MASK);
++            f->valid[k][pos]=true;
++        }
++    }
++    // At least 128 independent sample positions and four distinct VRAM tiles
++    // must agree. Neither a stale half-frame nor a uniform scene can pass.
++    if(y==GBA_H-1)f->ready=f->eligible && f->verified>=128 && f->unique>=4;
++}
++
+ static void wide_draw(struct GBAVideoRenderer* r, int y) {
+ 	wide.drawScanline(r, y);
+ 	for (int k = 0; wide.on && k < 2; ++k) {
+@@ -3423,6 +3525,7 @@ static void wide_draw(struct GBAVideoRenderer* r, int y) {
+ 		x->disableOBJ = r->disableOBJ;
+ 		x->drawScanline(x, y);
+ 	}
++    if (wide.on) wide_gta_scanline(r,y);
+ }
+ static void wide_finish(struct GBAVideoRenderer* r) {
+ 	wide.finishFrame(r);
+@@ -3441,6 +3544,7 @@ static void wide_offsets(void) {
+ 
+ /* the margins' renderers take on the video state as it is now */
+ static void wide_resync(Emu* e) {
++    memset(&wide.gtaGround,0,sizeof(wide.gtaGround));
+ 	struct GBA* gba = gba_of(e);
+ 	if (!gba || !wide.installed || gba != wide.gba) return;
+ 	for (int k = 0; k < 2; ++k) {
+@@ -3468,6 +3572,7 @@ static void wide_resync(Emu* e) {
+ 	}
+ }
+ static void wide_reset(struct GBAVideoRenderer* r) {
++    memset(&wide.gtaGround,0,sizeof(wide.gtaGround));
+ 	wide.reset(r);
+ 	for (int k = 0; k < 2; ++k) wide.ext[k].d.reset(&wide.ext[k].d);
+ 	wide_offsets();
+@@ -3520,6 +3625,7 @@ bool emu_wide_on(Emu* e, const EmuWide* w) {
+ 	wide.finishFrame = r->finishFrame, r->finishFrame = wide_finish;
+ 	wide.reset = r->reset, r->reset = wide_reset;
+ 	wide.installed = wide.on = true;
++    wide.gtaGroundIdentity = wide_gta_identity(e);
+ 	wide_resync(e);
+ 	gbw_forget(e);
+ 	fprintf(stderr, "widescreen: %d:%d, %d x %d (margins %d)\n", w->num, w->den, w->w, w->h, m);
+@@ -3533,6 +3639,7 @@ bool emu_wide_set(Emu* e, const EmuWide* w) {
+ 	if (!gba || gba != wide.gba) return false;
+ 	if (!want) {
+ 		wide.on = false;
++        memset(&wide.gtaGround,0,sizeof(wide.gtaGround));
+ 		fprintf(stderr, "widescreen: off\n");
+ 		return true;
+ 	}
+@@ -3811,6 +3918,13 @@ const uint32_t* emu_wide_compose(const uint32_t* centre) {
+ 			memcpy(o, wide.buf[0] + y * GBA_W, (size_t) m * 4);
+ 			memcpy(o + m, centre + y * GBA_W, GBA_W * 4);
+ 			memcpy(o + m + GBA_W, wide.buf[1] + y * GBA_W + GBA_W - m, (size_t) m * 4);
++            if (wide.gtaGround.ready && m==GTA_GROUND_MARGIN) {
++                for(int x=0;x<m;x++) {
++                    size_t pos=(size_t)y*m+x;
++                    if(wide.gtaGround.valid[0][pos])o[x]=wide.gtaGround.color[0][pos];
++                    if(wide.gtaGround.valid[1][pos])o[m+GBA_W+x]=wide.gtaGround.color[1][pos];
++                }
++            }
+ 		}
+ 	} else {
+ 		int m = wide.my;
+diff --git a/gba-duo/src/gta_wide_ground.h b/gba-duo/src/gta_wide_ground.h
+new file mode 100644
+index 0000000..a4f85b1
+--- /dev/null
++++ b/gba-duo/src/gta_wide_ground.h
+@@ -0,0 +1,59 @@
++/* BitPrism16 original code, GPL-3.0-only.
++ * GTA Advance's ground is addressed by the local cartridge's world blocks,
++ * block definitions and tile pixels. This is a read-only bounded sampler,
++ * independently implemented from the observed RU runtime layout and factual
++ * engine layout notes: https://github.com/SlickAmogus/GTAAdvanceRecomp/blob/main/docs/ENGINE_NOTES.md
++ * No upstream code or cartridge assets are included. Buildings/objects use
++ * separate game-side clipping and are not reconstructed here. */
++#ifndef BP_GTA_WIDE_GROUND_H
++#define BP_GTA_WIDE_GROUND_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++typedef struct {
++    const uint8_t* map;
++    const uint8_t* definitions;
++    const uint8_t* tiles;
++    size_t mapSize, definitionsSize, tilesSize;
++    unsigned width, height, stride;
++} GtaGroundMap;
++
++static inline unsigned gta_ground_le16(const uint8_t* p) {
++    return p[0] | ((unsigned)p[1] << 8);
++}
++
++static inline bool gta_ground_map(GtaGroundMap* out, const uint8_t* rom, size_t romSize,
++                                  uint32_t worldW, uint32_t worldH, uint32_t shift,
++                                  uint32_t mapAddr, uint32_t defsAddr, uint32_t tilesAddr) {
++    if (!out || !rom || !worldW || !worldH || worldW > 65536 || worldH > 65536 ||
++        (worldW & 63) || (worldH & 63) || shift > 10) return false;
++    const unsigned stride=1u<<shift, columns=worldW/64, rows=worldH/64;
++    if (columns > stride) return false;
++    // The verified cartridge supplies ordered local ROM sections. Do not follow
++    // arbitrary runtime pointers outside the loaded cartridge.
++    if (tilesAddr < 0x08000000u || tilesAddr >= defsAddr || defsAddr >= mapAddr ||
++        (tilesAddr&1) || (defsAddr&1) || (mapAddr&1)) return false;
++    const size_t a=(size_t)(mapAddr-0x08000000u), b=(size_t)(defsAddr-0x08000000u),
++                 c=(size_t)(tilesAddr-0x08000000u);
++    const size_t mapBytes=(size_t)stride*rows*2;
++    if (a > romSize || mapBytes > romSize-a || a-b < 50 || b-c < 64) return false;
++    *out=(GtaGroundMap){rom+a,rom+b,rom+c,mapBytes,a-b,b-c,worldW*5/8,worldH*5/8,stride};
++    return true;
++}
++
++static inline bool gta_ground_texel(const GtaGroundMap* map, int x, int y, uint8_t* pixel) {
++    if (!map || !pixel || x<0 || y<0 || (unsigned)x>=map->width || (unsigned)y>=map->height) return false;
++    const unsigned u=(unsigned)x,v=(unsigned)y;
++    const size_t a=((size_t)(v/40)*map->stride+u/40)*2;
++    if (a>map->mapSize || map->mapSize-a<2) return false;
++    const unsigned block=gta_ground_le16(map->map+a);
++    const size_t b=(size_t)block*50;
++    if (b>map->definitionsSize || map->definitionsSize-b<50) return false;
++    const unsigned tile=gta_ground_le16(map->definitions+b+2*((v/8%5)*5+u/8%5));
++    const size_t c=(size_t)tile*64;
++    if (c>map->tilesSize || map->tilesSize-c<64) return false;
++    *pixel=map->tiles[c+(v&7)*8+(u&7)];
++    return true;
++}
++#endif
+diff --git a/gba-duo/tools/gta_ground_check.c b/gba-duo/tools/gta_ground_check.c
+new file mode 100644
+index 0000000..7116863
+--- /dev/null
++++ b/gba-duo/tools/gta_ground_check.c
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: GPL-3.0-only
++#include "../src/gta_wide_ground.h"
++#include <assert.h>
++#include <stdio.h>
++#include <string.h>
++int main(void){
++    // 2 blocks wide by 1 block tall. Three entirely synthetic 8x8 tiles.
++    uint8_t bytes[64*3+100+8];
++    memset(bytes,0,sizeof bytes);
++    const uint32_t base=0x08000000;
++    const unsigned defsAt=64*3,mapAt=defsAt+100;
++    for(unsigned i=0;i<64;i++){bytes[64+i]=(uint8_t)(i+1);bytes[128+i]=(uint8_t)(250-i);}
++    for(unsigned i=0;i<25;i++){bytes[defsAt+2*i]=1;bytes[defsAt+50+2*i]=2;}
++    bytes[mapAt]=0;bytes[mapAt+2]=1;
++    GtaGroundMap map;uint8_t value=0;
++    assert(gta_ground_map(&map,bytes,sizeof bytes,128,64,1,base+mapAt,base+defsAt,base));
++    assert(map.width==80&&map.height==40&&map.stride==2);
++    assert(gta_ground_texel(&map,0,0,&value)&&value==1);
++    assert(gta_ground_texel(&map,7,7,&value)&&value==64);
++    assert(gta_ground_texel(&map,39,39,&value)&&value==64);
++    assert(gta_ground_texel(&map,40,0,&value)&&value==250);
++    assert(gta_ground_texel(&map,79,39,&value)&&value==187);
++    assert(!gta_ground_texel(&map,-1,0,&value));
++    assert(!gta_ground_texel(&map,80,0,&value));
++    assert(!gta_ground_texel(&map,79,40,&value));
++    bytes[mapAt+2]=255;assert(!gta_ground_texel(&map,40,0,&value));
++    bytes[mapAt+2]=1;bytes[defsAt+50]=255;assert(!gta_ground_texel(&map,40,0,&value));
++    bytes[defsAt+50]=0;assert(gta_ground_texel(&map,40,0,&value)&&value==0);
++    assert(!gta_ground_map(&map,bytes,sizeof bytes,128,64,0,base+mapAt,base+defsAt,base));
++    assert(!gta_ground_map(&map,bytes,sizeof bytes,128,63,1,base+mapAt,base+defsAt,base));
++    assert(!gta_ground_map(&map,bytes,sizeof bytes,128,64,1,base+mapAt,base+mapAt,base));
++    assert(!gta_ground_map(&map,bytes,mapAt+3,128,64,1,base+mapAt,base+defsAt,base));
++    assert(!gta_ground_map(&map,bytes,sizeof bytes,128,64,1,base+mapAt,base+defsAt,0x02000000));
++    puts("PASS synthetic local world block/tile mapping and fail-closed bounds, no commercial input.");
++}

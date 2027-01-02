@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "game_id": "snes_ds_mmpr_movie",
+  "title": "Mighty Morphin Power Rangers: The Movie",
+  "layout_mode": "readonly_deck",
+  "poll_rate_hz": 10,
+  "safe_write_guard": {
+    "binding": "continues",
+    "allowed_values": []
+  },
+  "memory_bindings": {
+    "continues": {
+      "domain": "WRAM",
+      "addr": "0x0602",
+      "type": "u8"
+    },
+    "p1_lives": {
+      "domain": "WRAM",
+      "addr": "0x060A",
+      "type": "u8"
+    },
+    "p1_health": {
+      "domain": "WRAM",
+      "addr": "0x0628",
+      "type": "u8"
+    },
+    "p1_power": {
+      "domain": "WRAM",
+      "addr": "0x062A",
+      "type": "u8"
+    }
+  },
+  "telemetry_badges": [
+    {
+      "key": "continues",
+      "label": "ПРОДОЛЖЕНИЯ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "p1_lives",
+      "label": "ЖИЗНИ 1P",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "p1_health",
+      "label": "HP 1P",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "p1_power",
+      "label": "СИЛА 1P",
+      "icon": "•",
+      "offset": 0
+    }
+  ],
+  "quick_equip_slots": []
+}

@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "game_id": "snes_ds_super_metroid",
+  "title": "Super Metroid",
+  "layout_mode": "readonly_deck",
+  "poll_rate_hz": 10,
+  "safe_write_guard": {
+    "binding": "energy",
+    "allowed_values": []
+  },
+  "memory_bindings": {
+    "energy": {
+      "domain": "WRAM",
+      "addr": "0x09C2",
+      "type": "u16_le"
+    },
+    "missiles": {
+      "domain": "WRAM",
+      "addr": "0x09C6",
+      "type": "u16_le"
+    },
+    "supers": {
+      "domain": "WRAM",
+      "addr": "0x09CA",
+      "type": "u16_le"
+    },
+    "power_bombs": {
+      "domain": "WRAM",
+      "addr": "0x09CE",
+      "type": "u16_le"
+    },
+    "scene": {
+      "domain": "WRAM",
+      "addr": "0x0998",
+      "type": "u16_le"
+    }
+  },
+  "telemetry_badges": [
+    {
+      "key": "energy",
+      "label": "ЭНЕРГИЯ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "missiles",
+      "label": "РАКЕТЫ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "supers",
+      "label": "СУПЕРРАКЕТЫ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "power_bombs",
+      "label": "СИЛОВЫЕ БОМБЫ",
+      "icon": "•",
+      "offset": 0
+    }
+  ],
+  "quick_equip_slots": []
+}

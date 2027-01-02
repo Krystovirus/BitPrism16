@@ -1,3 +1,5 @@
+> **0.3.2 Restored** | [Private build, installation, firmware and tests](../RESTORED-RU.md). The historical Stage 3B notes below describe the base release.
+
 # Stage 3B: handheld route (0.3.1-stage3b / 301)
 
 - Base: BitPrism16 071f1fe97ac37ee5d2c25ff37ebb7830f8286ce2. user fork branch gba-duo v1.0.1 e2a52188f0ebe5689b8ee97db3a1638eadec917a with the local hot-toggle and native Wide bridge patches; mGBA 143adf5aa2a60c6036810b0cd72445e13d74b0e6 with the fork's pinned build patches.

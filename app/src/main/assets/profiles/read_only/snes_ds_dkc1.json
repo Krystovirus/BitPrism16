@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "game_id": "snes_ds_dkc1",
+  "title": "Donkey Kong Country",
+  "layout_mode": "readonly_deck",
+  "poll_rate_hz": 10,
+  "safe_write_guard": {
+    "binding": "lives",
+    "allowed_values": []
+  },
+  "memory_bindings": {
+    "lives": {
+      "domain": "WRAM",
+      "addr": "0x0575",
+      "type": "u8"
+    },
+    "bananas": {
+      "domain": "WRAM",
+      "addr": "0x057B",
+      "type": "u16_le"
+    }
+  },
+  "telemetry_badges": [
+    {
+      "key": "lives",
+      "label": "ЖИЗНИ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "bananas",
+      "label": "БАНАНЫ",
+      "icon": "•",
+      "offset": 0
+    }
+  ],
+  "quick_equip_slots": []
+}

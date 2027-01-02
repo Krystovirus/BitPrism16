@@ -58,6 +58,10 @@ vec2 computeAutoNormalXY(vec2 uv) {
 void main() {
     vec3 baseColor = sampleWorldColor(vUV);
     uint tag       = uint(round(texture(uMaterialMask, vUV).r * 255.0));
+    // Native Zelda II supplies display-space authored pixel art. Heuristic red
+    // carpet or blue drapery is not lava/water; real fire is stamped as tag 7.
+    bool pixelArt = pc.emissiveBoost < 0.0;
+    if (pixelArt && tag != MAT_EMISSIVE_LIGHT) tag = MAT_DEFAULT;
 
     vec2 normalXY = (tag == MAT_WATER_REFLECTIVE || tag == MAT_ICE_REFLECTIVE)
         ? vec2(0.0)
@@ -74,7 +78,7 @@ void main() {
         roughness = 0.84;
     } else if (tag == MAT_LAVA_EMISSIVE || tag == MAT_EMISSIVE_LIGHT) {
         roughness = 0.42;
-        emissive  = baseColor * pc.emissiveBoost;
+        emissive  = pixelArt ? vec3(0.0) : baseColor * pc.emissiveBoost;
     }
 
     outAlbedo           = vec4(baseColor, 1.0);

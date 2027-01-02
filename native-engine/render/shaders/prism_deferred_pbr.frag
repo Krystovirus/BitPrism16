@@ -9,6 +9,7 @@ const uint FLAG_DUAL_SCREEN_ACTIVE     = 1u << 0; // Auto-hide top HUD when Comp
 const uint FLAG_ENABLE_PBR_NORMAL      = 1u << 1; // Disabled in "Pure" preset
 const uint FLAG_ENABLE_RADIANCE_GI     = 1u << 2; // Toggle 2D Radiance Cascades GI
 const uint FLAG_EFFECT_ADDITIVE        = 1u << 3; // SNES CGADSUB additive subscreen
+const uint FLAG_ZELDA2_PIXELS          = 1u << 5;
 const uint FLAG_EFFECT_SUBTRACTIVE     = 1u << 4; // SNES CGADSUB subtractive half-color shadow/window
 
 layout(location = 0) in  vec2 vUV;
@@ -152,6 +153,8 @@ void main() {
     float roughness = clamp(gNrm.z, 0.05, 1.0);
     float metallic  = clamp(gNrm.w, 0.0, 1.0);
     bool  pbrOn     = (pc.flags & FLAG_ENABLE_PBR_NORMAL) != 0u;
+    bool handheldLayers = (pc.flags & 64u) != 0u;
+    bool pixelArt = (pc.flags & FLAG_ZELDA2_PIXELS) != 0u;
 
     vec3 N = vec3(0.0, 0.0, 1.0);
     if (pbrOn) {
@@ -169,6 +172,13 @@ void main() {
         ? (albedo * giColor * (1.0 - 0.45 * giDirectionality) +
            evalPbrLight(albedo, N, roughness, metallic, giDir, giColor * (1.35 * giDirectionality)))
         : albedo;
+    if (pixelArt && pbrOn) {
+        // Keep authored dark masonry readable, preserving relief and a gentle
+        // cool directional fill. The source colours are already display-space.
+        float bevel = clamp(dot(N, normalize(vec3(-0.25,-0.42,0.87))),0.0,1.0);
+        worldColor = albedo * (vec3(0.88,0.90,0.94) + vec3(0.12*bevel)
+            + min(giColor,vec3(1.0))*0.035);
+    }
 
     // Analytical PointLight2D (torches, player lantern, explosions)
     vec2 fragPx = vUV * pc.canvasSize;
@@ -191,7 +201,10 @@ void main() {
             vec3  radiance = c.rgb * (p.w * atten);
 
             vec3 L = normalize(vec3(delta2D, pc.lightHeightZ));
-            worldColor       += evalPbrLight(albedo, N, roughness, metallic, L, radiance);
+            if (pixelArt)
+                worldColor += albedo * radiance * (0.25 + 0.24 * max(dot(N,L),0.0));
+            else
+                worldColor += evalPbrLight(albedo, N, roughness, metallic, L, radiance);
             spriteExtraLight += radiance * 0.55;
 
             if (p.w * atten > strongestLight) {
@@ -199,7 +212,7 @@ void main() {
                 primaryLightDir = L;
             }
         }
-        worldColor += gEmis.rgb;
+        if (!pixelArt) worldColor += gEmis.rgb;
     }
 
     vec3 finalColor = worldColor;
@@ -219,6 +232,17 @@ void main() {
             vec3 baseLight = max(giColor * 0.85 + spriteExtraLight * 0.6, vec3(0.32));
             vec3 sprLit = spr.rgb * baseLight +
                           evalPbrLight(spr.rgb, sprN, 0.42, 0.12, primaryLightDir, giColor * 0.8 + spriteExtraLight);
+            if (pixelArt) {
+                // Colour and silhouette first. Tiny directional bevel + local
+                // warm illumination, not the former double-lit sprite washout.
+                float bevel = clamp(dot(sprN,primaryLightDir),0.0,1.0);
+                sprLit = spr.rgb * (0.96 + bevel*0.08 + min(spriteExtraLight,vec3(0.38))*0.24);
+                if (uint(round(gEmis.a*255.0)) == 7u) sprLit = spr.rgb;
+            }
+            if (handheldLayers) {
+                float bevel = clamp(dot(sprN,primaryLightDir),0.0,1.0);
+                sprLit = spr.rgb * (0.93 + bevel*0.13 + min(giColor,vec3(0.35))*0.15);
+            }
             finalColor = mix(finalColor, sprLit, spr.a);
         } else {
             finalColor = mix(finalColor, spr.rgb, spr.a);
@@ -229,6 +253,7 @@ void main() {
     vec4 fg = texture(uForegroundLayer, vUV);
     if (fg.a > 0.001) {
         vec3 fgLight = pbrOn ? max(giColor + spriteExtraLight * 0.55, vec3(0.28)) : vec3(1.0);
+        if (handheldLayers) fgLight = max(fgLight,vec3(0.94));
         finalColor = mix(finalColor, fg.rgb * fgLight, fg.a);
     }
 
@@ -245,7 +270,7 @@ void main() {
     }
 
     // Top HUD: unlit, automatically hidden when Dual-Screen Companion display is active
-    if ((pc.flags & FLAG_DUAL_SCREEN_ACTIVE) == 0u) {
+    if (handheldLayers || (!pixelArt && (pc.flags & FLAG_DUAL_SCREEN_ACTIVE) == 0u)) {
         vec4 hud = texture(uHudLayer, vUV);
         if (hud.a > 0.001) {
             finalColor = mix(finalColor, hud.rgb, hud.a);

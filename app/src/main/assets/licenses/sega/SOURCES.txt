@@ -1,0 +1,5 @@
+Genesis Plus GX Wide
+https://github.com/libretro/Genesis-Plus-GX-Wide/tree/b7ad005431f5f0b55e559f6d598d1ed2479bf13b
+BitPrism register 12 viewport fix and H32/H40 column selection in prepare.py. Separate DSO libgxwide_core.so.
+Non-commercial use only. See LICENSE.txt and individual source notices.
+The matching source archive is in native-engine/third_party/gxwide.

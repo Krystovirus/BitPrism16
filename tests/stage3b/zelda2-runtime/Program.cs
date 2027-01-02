@@ -30,7 +30,7 @@ static class Program {
  using var stateHash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);using var panelHash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
  int panelCount=0;bool deepDump=Environment.GetEnvironmentVariable("BP_TEST_TRACE")=="1";
  bool played=false; int firstPlay=-1;var sw=Stopwatch.StartNew();
- Console.WriteLine($"INPUT prg={H(rom.AsSpan(at,prgSize))} mapper={(rom[6]>>4)|(rom[7]&0xf0)}");
+ Console.WriteLine($"INPUT banks={g.Code.UsesStage3BBanks} prg={H(rom.AsSpan(at,prgSize))} mapper={(rom[6]>>4)|(rom[7]&0xf0)}");
  for(int n=0;n<frames;n++){g.Frame(script.GetValueOrDefault(n));g.Sound(audio,735,2);
  if(n==stateAt && (savePath!=null || loadPath!=null)){
   Must(g.CanSave,"save frame required");g.Save();
@@ -65,7 +65,7 @@ Console.WriteLine($"DONE frames={frames} firstPlay={firstPlay} elapsedMs={sw.Ela
  Put(7,0xFFFA,0x00,0xC1);Put(7,0xC100,0xE6,0x40,0x2C,2,0x20,0x50,0xFB,0x40);
  Put(5,0xB9CA,0xA9,0xA7,0x8D,0x00,0x74,0x60);
  Put(7,0xD5A7,0xA9,0x69,0x8D,0x20,0x02,0xA9,0xB7,0x85,0x11,0x60);
- var z=new Zelda2Code(p,c,0);Must(z.R[0x22]==3&&z.R[0x23]==0x3C,"reset/JSR/flags/shared stack");
+ var z=new Zelda2Code(p,c,0);Must(!z.UsesStage3BBanks,"synthetic code must run through CPU");Must(z.R[0x22]==3&&z.R[0x23]==0x3C,"reset/JSR/flags/shared stack");
  for(int i=0;i<120;i++)z.Frame();Must(z.R[0x40]==120,"NMI/RTI and status");
  var hold=new Zelda2Code.Held(null);z.State(hold);z.Frame();z.State(new Zelda2Code.Held(hold.Made));Must(z.R[0x40]==120,"state roundtrip");
  z.SaveGame();Must(z.Kept[0x1400]==0xA7&&z.KeptChanged,"SRAM save");

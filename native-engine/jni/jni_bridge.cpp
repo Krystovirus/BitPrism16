@@ -1,11 +1,13 @@
 #include "audio/prism_audio.h"
 #include "firmware_launch_diagnostics.h"
+#include "stage3b_compat.h"
 #include "bitprism_runtime.h"
 #include "render/prism_vulkan.h"
 #include "router/runtime_router.h"
 #include "router/runtime_option_queue.h"
 #include "router/secondary_mailbox.h"
 #include <array>
+#include <cstdio>
 
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
@@ -34,11 +36,18 @@ struct EngineState {
     bitprism::RuntimeOptionQueue runtimeOptions;
     bitprism::FirmwareLaunchDiagnostics firmwareDiagnostic;
     bitprism::SecondaryMailbox secondary;
-    // Handheld's one composed plane is copied synchronously from its callback.
+    // Copy all handheld planes synchronously, including the optional material mask.
     // GPU submission occurs outside runtimeMutex. Only the game thread uses it.
-    std::array<uint32_t,284*160> handheldPixels{};
+    std::array<std::array<uint32_t,512*240>,6> handheldPixels{};
+    std::array<uint8_t,512*240> handheldMask{};
+    std::array<bitprism::RenderLayer,6> handheldLayers{};
+    uint32_t handheldCount=0;
+    std::atomic<int> slotRequest{0}, slotResult{0}, waterLayer{-1};
+    std::atomic<bool> tapAllowed{true};
+    std::atomic<int> activePlanes{0};
     uint32_t handheldWidth=0, handheldHeight=0;
     std::atomic<uint32_t> handheldPrimarySize{0};
+    std::atomic<int> framePeriodUs{16667};
     std::atomic<int> handheldWideMode{0}; // 0 auto/marker, 1 explicit preview, 2 original
     std::thread gameThread;
     std::atomic<bool> running{false};
@@ -57,13 +66,28 @@ void onLayeredFrameBridge(const bitprism::LayeredVideoFrame& scene, void* userDa
     auto* eng = static_cast<EngineState*>(userData);
     if (!eng) return;
     if (eng->compositor.settings().handheldSession.load(std::memory_order_relaxed)) {
-        if(scene.layerCount!=1 || !scene.layers) return;
+        if(!scene.layers || (scene.layerCount!=1 && scene.layerCount!=6))return;
         const auto& f=scene.layers[0].colorBuffer;
-        if(!f.data || !f.width || !f.height || f.width>284 || f.height>160 ||
-           f.pitch<f.width*4 || f.format!=bitprism::PixelFormat::RGBA8888) return;
-        for(uint32_t y=0;y<f.height;++y)
-            std::memcpy(eng->handheldPixels.data()+y*f.width,
-                        static_cast<const uint8_t*>(f.data)+size_t(y)*f.pitch,f.width*4);
+        if(!f.width || !f.height || f.width>512 || f.height>240)return;
+        for(unsigned i=0;i<scene.layerCount;i++){
+            const auto& src=scene.layers[i];
+            auto& dst=eng->handheldLayers[i];
+            const auto& buf=src.colorBuffer;
+            if(!buf.data || buf.width!=f.width || buf.height!=f.height ||
+               buf.pitch<f.width*4 || buf.format!=bitprism::PixelFormat::RGBA8888)return;
+            dst={}; dst.kind=src.kind; dst.zOrder=src.zOrder; dst.blendMode=src.blendMode;
+            auto* pixels=eng->handheldPixels[i].data();
+            for(unsigned y=0;y<f.height;y++)
+                std::memcpy(pixels+y*f.width,static_cast<const uint8_t*>(buf.data)+size_t(y)*buf.pitch,4*f.width);
+            dst.colorBuffer={pixels,f.width,f.height,f.width*4,bitprism::PixelFormat::RGBA8888};
+            if(src.kind==bitprism::LayerKind::BackgroundMain && src.materialMask && src.materialMaskPitch>=f.width) {
+                for(unsigned y=0;y<f.height;y++)
+                    std::memcpy(eng->handheldMask.data()+y*f.width,src.materialMask+y*src.materialMaskPitch,f.width);
+                dst.materialMask=eng->handheldMask.data(); dst.materialMaskPitch=f.width;
+            }
+        }
+        eng->handheldCount=scene.layerCount;
+        eng->activePlanes.store(scene.layerCount);
         eng->handheldWidth=f.width;eng->handheldHeight=f.height;
         eng->handheldPrimarySize.store((f.width<<16)|f.height,std::memory_order_release);
     } else if (eng->surfaceAttached.load(std::memory_order_relaxed)) {
@@ -80,6 +104,11 @@ void onAudioBridge(const int16_t* pcm, size_t frames, uint32_t sampleRate, void*
 
 void onLogBridge(int level, const char* msg, void* userData) {
     if (msg && userData) {
+        int us=0;
+        if(std::sscanf(msg,"gx-period-us=%d",&us)==1 && us>=15384 && us<=22223)
+            static_cast<EngineState*>(userData)->framePeriodUs.store(us);
+        if(!std::strcmp(msg,"duo-slot-ok"))static_cast<EngineState*>(userData)->slotResult.store(1);
+        if(!std::strcmp(msg,"duo-slot-error"))static_cast<EngineState*>(userData)->slotResult.store(-1);
         const size_t n = strnlen(msg, 257);
         if (n <= 256) static_cast<EngineState*>(userData)->firmwareDiagnostic.record({msg,n});
     }
@@ -135,9 +164,13 @@ void stopSessionLocked() {
     g_engine.audio.stop();
     std::lock_guard<std::mutex> lock(g_engine.runtimeMutex);
     g_engine.router.unload();
+    g_engine.framePeriodUs.store(16667);
     g_engine.compositor.settings().handheldSession.store(false, std::memory_order_relaxed);
+    g_engine.compositor.settings().nativeZelda2Session.store(false, std::memory_order_relaxed);
     g_engine.handheldWidth=0; g_engine.handheldHeight=0;
     g_engine.handheldPrimarySize.store(0,std::memory_order_release);
+    g_engine.slotRequest=0; g_engine.slotResult=0; g_engine.activePlanes=0;
+    g_engine.tapAllowed=true; g_engine.waterLayer=-1;
     g_engine.handheldWideMode.store(0,std::memory_order_relaxed);
 }
 
@@ -231,13 +264,36 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
         cbs.onLog          = &onLogBridge;
         cbs.userData       = &g_engine;
 
-        if (!rt->init(cfg, cbs) || !rt->loadGame(romBuf.data(), romBuf.size(), rPath.c_str())) {
-            JNI_LOGE("Plugin init/loadGame failed");
+        if (!rt->init(cfg, cbs)) {
             g_engine.router.unload();
             return JNI_FALSE;
         }
+        auto loadCartridge = [&]() {
+            return rt->loadGame(romBuf.data(), romBuf.size(), rPath.c_str());
+        };
+        if (!loadCartridge()) {
+            // The current adapter has already checked embedded and external firmware.
+            // Keep the original error for the import dialog if the retry also fails.
+            const auto retry = bitprism::stage3bCompatibilityPath(soPath, g_engine.firmwareDiagnostic.message());
+            g_engine.router.unload();
+            if (retry.empty() || !g_engine.router.loadPlugin(retry)) return JNI_FALSE;
+            rt = g_engine.router.getRuntime();
+            if (!rt->init(cfg, cbs) || !loadCartridge()) {
+                g_engine.router.unload();
+                return JNI_FALSE;
+            }
+            JNI_LOGI("Stage 3B compatibility adapter loaded: %s", retry.c_str());
+            g_engine.firmwareDiagnostic.begin(); // discard the handled error
+        }
         const char* id = rt->getInfo().id;
-        g_engine.compositor.settings().handheldSession.store(id && std::strcmp(id, "gbaduo") == 0, std::memory_order_relaxed);
+        g_engine.compositor.settings().handheldSession.store(id && (!std::strcmp(id, "gbaduo") || !std::strcmp(id,"sega")), std::memory_order_relaxed);
+        // Native Triforge can open only validated Zelda1/Zelda2 NES profiles.
+        // Zelda II has 8 PRG banks and 16 CHR banks; Zelda1 uses CHR RAM.
+        // Do not change the visual policy of ordinary FCEUmm, ALttP or handheld.
+        const bool zelda2 = id && std::strcmp(id, "native_triforge") == 0 &&
+            romBuf.size() >= 16u && romBuf[0] == 'N' && romBuf[1] == 'E' &&
+            romBuf[2] == 'S' && romBuf[3] == 0x1a && romBuf[4] == 8u && romBuf[5] == 16u;
+        g_engine.compositor.settings().nativeZelda2Session.store(zelda2, std::memory_order_relaxed);
     }
 
     g_engine.compositor.settings().dualScreenActive.store(dualScreenActive == JNI_TRUE, std::memory_order_relaxed);
@@ -251,9 +307,9 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
 
     g_engine.gameThread = std::thread([optionEpoch]() {
         using clock = std::chrono::steady_clock;
-        constexpr auto kFrameDur = std::chrono::microseconds(16667);
+        
         uint64_t appliedEpoch=0;
-        int appliedWide=-1;
+        int appliedWide=-1,appliedTap=-1,appliedWater=-2;
         uint32_t localGeneration=0;
         bool handheld=g_engine.compositor.settings().handheldSession.load(std::memory_order_relaxed);
         while (g_engine.running.load(std::memory_order_acquire)) {
@@ -274,6 +330,20 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
                         appliedEpoch=route.epoch;
                     }
                     if(handheld) {
+                        int tap=g_engine.tapAllowed.load() && g_engine.compositor.settings().presetMode.load()!=0u;
+                        if(tap!=appliedTap) {
+                            rt->setOption("duo_layers",tap?"1":"0");
+                            appliedTap=tap;
+                        }
+                        int water=g_engine.waterLayer.load();
+                        if(water!=appliedWater) {
+                            rt->setOption("duo_water",std::to_string(water).c_str());
+                            appliedWater=water;
+                        }
+                        int action=g_engine.slotRequest.exchange(0);
+                        if(action){
+                            rt->setOption(action>0?"save_state_slot":"load_state_slot",std::to_string(action>0?action:-action).c_str());
+                        }
                         int mode=g_engine.handheldWideMode.load(std::memory_order_relaxed);
                         if(mode!=appliedWide) {
                             rt->setOption("widescreen_mode",mode==1?"extended":mode==2?"4_3":"auto");
@@ -297,12 +367,11 @@ Java_com_bitprism16_bridge_NativeEngine_nativeLaunchSession(
             if(handheld && g_engine.handheldWidth && g_engine.surfaceAttached.load(std::memory_order_relaxed)) {
                 using namespace bitprism;
                 uint32_t w=g_engine.handheldWidth,h=g_engine.handheldHeight;
-                RenderLayer plane{}; plane.kind=LayerKind::BackgroundMain;
-                plane.colorBuffer={g_engine.handheldPixels.data(),w,h,w*4,PixelFormat::RGBA8888};
-                LayeredVideoFrame scene{w,h,&plane,1,nullptr,0,1,1,1,1};
+                LayeredVideoFrame scene{w,h,g_engine.handheldLayers.data(),g_engine.handheldCount,nullptr,0,1,1,1,1};
                 g_engine.compositor.renderLayeredFrame(scene);
             }
             const auto elapsed = clock::now() - t0;
+            const auto kFrameDur = std::chrono::microseconds(g_engine.framePeriodUs.load());
             if (elapsed < kFrameDur) {
                 std::this_thread::sleep_for(kFrameDur - elapsed);
             }
@@ -351,6 +420,12 @@ Java_com_bitprism16_bridge_NativeEngine_nativeSetOption(JNIEnv* env, jobject /*t
     auto& st = g_engine.compositor.settings();
     if (!epoch && st.handheldSession.load(std::memory_order_relaxed)) {
         applyHostOption(k,v);
+        if(k=="duo_tap") g_engine.tapAllowed=(v=="1");
+        if(k=="duo_water") g_engine.waterLayer=v.size()==1 && v[0]>='0' && v[0]<='3'?v[0]-'0':-1;
+        if((k=="save_state_slot"||k=="load_state_slot") && v.size()==1 && v[0]>='1' && v[0]<='3'){
+            int zero=0;
+            g_engine.slotRequest.compare_exchange_strong(zero,(k=="save_state_slot"?1:-1)*(v[0]-'0'));
+        }
         // Queue handheld options on the next emulation frame, not UI lock.
         if (k == "dual_screen_active") g_engine.secondary.setEnabled(v == "1" || v == "true");
         else if(k=="widescreen_mode") g_engine.handheldWideMode.store(v=="extended"?1:v=="4_3"?2:0,std::memory_order_relaxed);
@@ -372,6 +447,11 @@ Java_com_bitprism16_bridge_NativeEngine_nativeSetOption(JNIEnv* env, jobject /*t
             rt->setOption(k.c_str(), v.c_str());
         }
     }
+}
+
+JNIEXPORT jint JNICALL
+Java_com_bitprism16_bridge_NativeEngine_nativeDuoStatus(JNIEnv*,jobject) {
+    return g_engine.activePlanes.load()*10+g_engine.slotResult.exchange(0)+1;
 }
 
 // Actual handheld core geometry after its most recent native frame.

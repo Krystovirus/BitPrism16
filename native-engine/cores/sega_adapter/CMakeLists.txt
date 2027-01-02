@@ -1,0 +1,7 @@
+add_library(sega_plugin SHARED sega_runtime.cpp)
+target_include_directories(sega_plugin PRIVATE "${PLUGIN_SDK_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/gbaduo" "${CMAKE_CURRENT_SOURCE_DIR}/../gbaduo_adapter")
+target_link_libraries(sega_plugin PRIVATE ${CMAKE_DL_LIBS})
+set_target_properties(sega_plugin PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+if(ANDROID)
+    target_link_options(sega_plugin PRIVATE "-Wl,-z,max-page-size=16384")
+endif()

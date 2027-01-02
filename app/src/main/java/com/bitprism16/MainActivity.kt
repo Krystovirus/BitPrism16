@@ -60,10 +60,11 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Не удалось получить доступ к папке", Toast.LENGTH_LONG).show()
             return@registerForActivityResult
         }
+        LibraryGrants.rememberFolder(this, uri.toString(), "bp")
         val prev = trees.getString(scope, null)
         trees.edit().putString(scope, uri.toString()).apply()
         if (prev != null && prev != uri.toString() && scopes.none { trees.getString(it, null) == prev }) {
-            runCatching { contentResolver.releasePersistableUriPermission(Uri.parse(prev), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            LibraryGrants.releaseRead(this, prev, "bp")
         }
         scan(scope, uri)
     }
@@ -121,7 +122,10 @@ class MainActivity : ComponentActivity() {
         }
         pickerScope = savedInstanceState?.getString("pickerScope")?.takeIf { it in scopes } ?: "ALL"
         updateLibrary()
-        scopes.forEach { scope -> trees.getString(scope, null)?.let { scan(scope, Uri.parse(it)) } }
+        scopes.forEach { scope -> trees.getString(scope, null)?.let {
+            LibraryGrants.rememberFolder(this, it, "bp")
+            scan(scope, Uri.parse(it))
+        } }
 
         setContent {
             BitPrismTheme {
@@ -135,31 +139,42 @@ class MainActivity : ComponentActivity() {
                         folderPicker.launch(trees.getString(pickerScope, null)?.let { Uri.parse(it) })
                     },
                     onImportTurnipDriver = { turnipPicker.launch(arrayOf("application/zip", "*/*")) },
+                    onMdPlayer = { md.openLibrary() },
+                    onMdChoose = { md.select(it, true) },
                     onLaunchRom = { rom, forceEmulator ->
-                        val gameId = rom.identification.matchedGame?.id
-                        val pluginSoName = DuoCartridge.launchPlugin(
-                            rom.identification.system, gameId, rom.isBuiltInDemo, forceEmulator
-                        )
-                        val defaultCompanion = if (rom.identification.system in DuoCartridge.systems) {
-                            null
-                        } else if (rom.identification.system == "NES") {
-                            "profiles/nes_universal_companion.json"
-                        } else {
-                            "profiles/demo_prism_sandbox_companion.json"
-                        }
-                        val intent = Intent(this, GameActivity::class.java).apply {
-                            putExtra("rom_title", rom.identification.matchedGame?.title ?: rom.fileName)
-                            putExtra("rom_file_name", rom.fileName)
-                            putExtra("rom_uri", rom.uri?.toString() ?: "")
-                            putExtra("rom_system", rom.identification.system)
-                            putExtra("plugin_so_name", pluginSoName)
-                            putExtra("companion_profile", rom.identification.matchedGame?.companionProfile ?: defaultCompanion)
-                        }
-                        startActivity(intent)
+                        if (rom.identification.system == "MD") md.select(rom, false)
+                        else play(rom, forceEmulator)
                     }
                 )
+                md.Dialog()
             }
         }
+    }
+
+    private val md by lazy { MdLauncher(this) { play(it, true) } }
+
+    private fun play(rom: ScannedRom, forceEmulator: Boolean) {
+        val gameId = rom.identification.matchedGame?.id
+        val pluginSoName = DuoCartridge.launchPlugin(
+            rom.identification.system, gameId, rom.isBuiltInDemo, forceEmulator
+        )
+        val defaultCompanion = if (rom.identification.system in DuoCartridge.systems) {
+            null
+        } else if (rom.identification.system == "NES") {
+            "profiles/nes_universal_companion.json"
+        } else {
+            "profiles/demo_prism_sandbox_companion.json"
+        }
+        val intent = Intent(this, GameActivity::class.java).apply {
+            putExtra("rom_title", rom.identification.matchedGame?.title ?: rom.fileName)
+            putExtra("rom_file_name", rom.fileName)
+            putExtra("archived",rom.archived)
+            putExtra("rom_uri", rom.uri?.toString() ?: "")
+            putExtra("rom_system", rom.identification.system)
+            putExtra("plugin_so_name", pluginSoName)
+            putExtra("companion_profile", rom.identification.matchedGame?.companionProfile ?: defaultCompanion)
+        }
+        startActivity(intent)
     }
 
     private fun buildDemoSandboxCard(): ScannedRom {

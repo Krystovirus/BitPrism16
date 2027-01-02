@@ -1,3 +1,5 @@
+> **0.3.2 Restored** | [Private build, installation, firmware and tests](../RESTORED-RU.md). The historical Stage 3B notes below describe the base release.
+
 # Stage 3B • Установка / Installation
 
 **Сначала сохраните игровые данные.** Публичная Stage 3A и тестовые сборки

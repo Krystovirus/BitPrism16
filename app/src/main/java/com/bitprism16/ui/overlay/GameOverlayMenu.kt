@@ -54,6 +54,10 @@ data class OverlayState(
     val nesRegion: String = "auto",       // auto | ntsc | dendy | pal
     val isNesSession: Boolean = false,
     val duoSystem: String? = null,
+    val duoPalette: String = "gbc",
+    val duoTap: Boolean = true,
+    val duoWater: Int = -1,
+    val duoPlanes: Int = 0,
     val duoPrimaryFrame: DuoPrimaryFrame? = null,
     val duoWideCompatibility: com.bitprism16.scanner.DuoWideCompatibility.Entry? = null,
     val isFdsDisk: Boolean = false,
@@ -82,7 +86,8 @@ fun GameOverlayMenu(
     onFlipFdsDisk: () -> Unit,
     onResetGame: () -> Unit,
     onClose: () -> Unit,
-    onExitGame: () -> Unit
+    onExitGame: () -> Unit,
+    onDuoSetting: (String,String) -> Unit = { _,_ -> }
 ) {
     val scroll = rememberScrollState()
 
@@ -178,6 +183,13 @@ fun GameOverlayMenu(
         }
 
         state.duoSystem?.let { system ->
+            if (system in com.bitprism16.scanner.DuoCartridge.sega) {
+                SectionLabel("$system / GENESIS PLUS GX WIDE")
+                if(system!="SMS") SegmentedRow(listOf("auto" to "Авто","4_3" to "Оригинал","extended" to "Wide"),
+                    state.widescreenMode,PrismAmber,onSelectWidescreenMode)
+                DuoSettings(state,onDuoSetting)
+                return@let
+            }
             val gba = system == "GBA"
             SectionLabel("$system / НАТИВНЫЙ WIDE")
             SegmentedRow(
@@ -197,6 +209,7 @@ fun GameOverlayMenu(
                 color = PrismCyan,
                 fontSize = 10.sp
             )
+            DuoSettings(state,onDuoSetting)
             val observed = state.duoWideCompatibility
             Text(
                 text = observed?.let { "Таблица владельца: ${it.recommendation.label}. ${it.result}. ${it.edges}. Совпадение по названию, не CRC." }
@@ -438,5 +451,42 @@ private fun OverlayToggle(label: String, checked: Boolean, onChange: (Boolean) -
                 checkedTrackColor = PrismCyan
             )
         )
+    }
+}
+
+
+@Composable
+internal fun DuoSettings(state: OverlayState, onSetting: (String,String) -> Unit) {
+    if(state.duoSystem in com.bitprism16.scanner.DuoCartridge.sega) {
+        val desc=when(state.duoSystem) {
+            "MD" -> "Mega Drive / Genesis\nWide расширяет H40 и H32 до 400 пикселей. Y/B/A → A/B/C, L/X/R → X/Y/Z."
+            "GG" -> "Game Gear\nWide открывает боковые области до 256 × 144. B/A → 1/2."
+            else -> "Master System\nИсходный кадр. B/A → 1/2. Start → пауза."
+        }
+        Text(desc,color=PrismCyan,fontSize=13.sp)
+        state.duoPrimaryFrame?.let { Text(it.width.toString()+" × "+it.height,color=PrismAmber,fontSize=13.sp) }
+        if(state.duoSystem!="SMS") Text("Авто сохраняет оригинал. Если в Wide по краям виден мусор, верните исходный режим. Выбор запоминается для игры.",color=Color(0xFFB7C7DA),fontSize=12.sp)
+        return
+    }
+    SectionLabel("PPU · " + when (state.duoPlanes) {
+        6 -> "6 слоёв"
+        1 -> "Исходный кадр"
+        else -> "Ожидание кадра"
+    })
+    SegmentedRow(listOf("0" to "Базовый","1" to "По слоям"),
+        if (state.duoTap) "1" else "0", PrismCyan,{ onSetting("tap",it) })
+    if (state.graphicsStyle=="classic") Text("Classic всегда использует исходный кадр.",color=Color(0xFFB7C7DA),fontSize=11.sp)
+    if (state.duoTap && state.graphicsStyle != "classic") {
+        SectionLabel("ОТРАЖЕНИЯ · СЛОЙ ВОДЫ")
+        val options = if(state.duoSystem=="GBA") listOf("-1" to "Выкл","0" to "BG0","1" to "BG1","2" to "BG2","3" to "BG3")
+            else listOf("-1" to "Выкл","0" to "BG")
+        SegmentedRow(options,state.duoWater.toString(),PrismCyan,{ onSetting("water",it) })
+        Text("Эффект применяется ко всему выбранному фону.",color=Color(0xFFB7C7DA),fontSize=11.sp)
+    }
+    if (state.duoSystem=="GB" || state.duoSystem=="GBC") {
+        SectionLabel("ПАЛИТРА МОНОХРОМНЫХ ИГР")
+        SegmentedRow(listOf("gbc" to "Авто","dmg" to "DMG","pocket" to "Pocket","sgb" to "SGB"),
+            state.duoPalette,PrismAmber,{ onSetting("palette",it) })
+        Text("При следующем открытии игры. Цветные игры сохраняют свои цвета.",color=Color(0xFFB7C7DA),fontSize=11.sp)
     }
 }

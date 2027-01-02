@@ -102,7 +102,12 @@ fun FirmwareImportButton(requestedSlot: String? = null, onRequestHandled: () -> 
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(if (slot == FirmwareStore.Slot.SGB_CART) "SGB: картридж GB/GBC (.gb/.gbc)" else slot.fileName, fontWeight = FontWeight.SemiBold)
-                                Text("${slot.sizeDescription()} • ${if (installed[slot] == true) "есть" else "нет"}", fontSize = 11.sp)
+                                val status = when {
+                                    installed[slot] == true -> "установлен"
+                                    slot.hasBuiltInSupport() -> "есть эмуляция, файл необязателен"
+                                    else -> "по запросу игры"
+                                }
+                                Text("${slot.sizeDescription()} • $status", fontSize = 11.sp)
                             }
                             TextButton(enabled = !busy && pending == null, onClick = {
                                 pending = slot.name

@@ -12,6 +12,9 @@
 #include <heuristics/bs-memory.cpp>
 #include <bitprism/resources.hpp>
 #include "chip_firmware.hpp"
+#ifdef __ANDROID__
+#include <dlfcn.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -29,6 +32,32 @@ namespace {
 using namespace nall;
 
 constexpr uint32_t kAudioSampleRate = 44100u;
+
+// The original ARM64 module already carries both SGB boot variants. Reuse
+// them only for the corresponding board. Never expose a separate file or
+// accept a path from the cartridge. A changed module fails the digest check.
+bool stage3bBoot(const bpfirmware::Chip& chip, std::vector<uint8_t>& out) {
+#ifdef __ANDROID__
+    if (!chip.boot || chip.data != 256 || chip.program) return false;
+    const bool second = std::strcmp(chip.id, "SGB2") == 0;
+    if (!second && std::strcmp(chip.id, "SGB1") != 0) return false;
+    Dl_info info{};
+    if (!dladdr(&kAudioSampleRate, &info) || !info.dli_fname) return false;
+    const auto dir = std::filesystem::path(info.dli_fname).parent_path();
+    if (!dir.is_absolute()) return false;
+    std::ifstream input(dir / "libbsnes_hd_stage3b.so", std::ios::binary);
+    if (!input || !input.seekg(second ? 92031 : 91775)) return false;
+    std::vector<uint8_t> bytes(256);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) return false;
+    const auto hash = nall::Hash::SHA256({bytes.data(), bytes.size()}).digest();
+    if (hash != (second ? "fd243c4fb27008986316ce3df29e9cfbcdc0cd52704970555a8bb76edbec3988"
+                        : "0e4ddff32fc9d1eeaae812a157dd246459b00c9e14f2f61751f661f32361e360")) return false;
+    out.swap(bytes);
+    return true;
+#else
+    return false;
+#endif
+}
 
 inline int16_t doubleToPcm16(double v) {
     v *= 32768.0;
@@ -440,7 +469,8 @@ private:
         const size_t appendix = heuristics.firmwareRomSize();
         if (appendix && appendix == total && rom.size() >= total) {
             m_fw.assign(rom.data() + rom.size() - total, rom.data() + rom.size());
-        } else if (m_saveDir.empty() || !bpfirmware::readLocal(m_saveDir, m_chip->file,total,total,m_fw)) {
+        } else if ((m_saveDir.empty() || !bpfirmware::readLocal(m_saveDir, m_chip->file,total,total,m_fw)) &&
+                   !stage3bBoot(*m_chip, m_fw)) {
             if (m_chip->hleFallback) return true;
             logMsg(2,"Missing or invalid local SNES firmware: %s (%zu bytes). Import it in Settings.", m_chip->file, total);
             return false;

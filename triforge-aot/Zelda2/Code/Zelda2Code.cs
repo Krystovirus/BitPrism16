@@ -1,10 +1,10 @@
 namespace Triforge.Zelda2;
 
 /// <summary>
-/// Runs the program from the cartridge supplied by the player. No translated program banks are embedded. The system exposes its memory,
+/// Selects the Stage 3B bank translation only for matching code. Other revisions use the cartridge CPU. The system exposes its memory,
 /// its three registers, and the ways out to the picture (<see cref="Screen"/>), the sound (<see cref="Zelda2Sound"/>) and the buttons.
 /// </summary>
-public sealed class Zelda2Code
+public sealed partial class Zelda2Code
 {
     /// <summary>The game's memory, $0000 to $07FF: where Link is, what he has, every enemy.</summary>
     public readonly byte[] R = new byte[0x800];
@@ -14,7 +14,8 @@ public sealed class Zelda2Code
     private readonly byte[] _prg;
     private readonly RuntimeCpu _cpu;
     // The old frame-state layout is intentionally retained: T, _c and _to have
-    // reserved slots in states produced by Stage 3A. No generated code is used.
+    // shared by the bank translation and the cartridge CPU.
+    public bool UsesStage3BBanks { get; }
     private byte A, X, Y, S, T;
     private bool C, V, _c;
     private byte _n, _z;        // what the last result was: below zero (bit 7 of _n), zero (_z)
@@ -35,6 +36,11 @@ public sealed class Zelda2Code
         if (prg is null || prg.Length < 8 * 0x4000) throw new ArgumentException("Expected 8 complete program banks.", nameof(prg));
         if (chr is null || chr.Length < 0x2000) throw new ArgumentException("Expected cartridge graphics.", nameof(chr));
         _prg = prg;
+        // Exact RU 1.1 program tested against the interpreter over 2,280 frames.
+        // Match PRG, never a filename or a language tag. Other modified code stays on the CPU.
+        UsesStage3BBanks = Triforge.RomData.NesTables.HasOriginalZelda2Program(prg) ||
+            Convert.ToHexString(Triforge.CartridgeDigest.Sha256(prg)) ==
+                "9AE229BC6189131BF1744EC27124C847DA615C9C37D544513B9ACC6D1700691A";
         _cpu = new RuntimeCpu(this);
         Screen = new Screen(chr);
         Sound = new Zelda2Sound(prg, soundRate);
@@ -50,7 +56,8 @@ public sealed class Zelda2Code
         Screen.Reset();
         (A, X, Y, S, C, V, _n, _z) = (0, 0, 0, 0xFF, false, false, 0, 1);
         Bank = 5;
-        Call(0xA6A0);
+        if (UsesStage3BBanks) Outside(ResetMemory);
+        else Call(0xA6A0);
     }
 
     /// <summary>One frame, a sixtieth of a second: what the game does each time the screen has been drawn, then the loading of a place when one is asked for.</summary>
@@ -61,7 +68,8 @@ public sealed class Zelda2Code
         {
             byte before = S;
             Push(0xFF); Push(0xFF); Push((byte)(Flags & 0xEF));
-            Run(Read(0xFFFA) | Read(0xFFFB) << 8, isNmi: true);
+            if (UsesStage3BBanks) TheFrame();
+            else Run(Read(0xFFFA) | Read(0xFFFB) << 8, isNmi: true);
             if (S != before)
                 throw new InvalidOperationException($"Zelda II: the frame did not end where it began (mode {R[0x736]}, bank {Bank}).");
         }
@@ -69,7 +77,8 @@ public sealed class Zelda2Code
         if (R[0x736] is 0x08 or 0x14 && R[0x76C] == 1)
         {
             R[0x100] = 0x40;
-            Call(0xC4CB);
+            if (UsesStage3BBanks) Outside(LoadPlace);
+            else Call(0xC4CB);
             R[0x100] = 0xC0;
         }
         Sound.EndFrame();
@@ -77,7 +86,13 @@ public sealed class Zelda2Code
 
     // Entry points name only locations in a supported user-provided cartridge.
     // A subroutine returns to the host via RTS (or RTI for the frame NMI).
-    // We never embed guest instructions, compiled bank translations or assets.
+    private void Outside(Action routine)
+    {
+        From(0xFFFE);
+        routine();
+        if (_to != 0xFFFE)
+            throw new InvalidOperationException($"Zelda II: a routine ended at {_to:X4} (mode {R[0x736]}, bank {Bank}).");
+    }
     private void Call(int address)
     {
         From(0xFFFE);
@@ -101,7 +116,8 @@ public sealed class Zelda2Code
         var before = R[..0x10];
         (byte a, byte x, byte y, int bank) = (A, X, Y, Bank);
         Bank = 5;
-        Call(0xB9CA);
+        if (UsesStage3BBanks) Outside(SaveFile);
+        else Call(0xB9CA);
         before.CopyTo(R, 0);
         (A, X, Y, Bank) = (a, x, y, bank);
     }
@@ -164,7 +180,8 @@ public sealed class Zelda2Code
             Bank = R[0x769] & 7;
             _beside = true;
             From(0xFFFE);
-            Run(0xD5A7);
+            if (UsesStage3BBanks) At_7D5A7();
+            else Run(0xD5A7);
             R.AsSpan(0x200, 0x100).CopyTo(sprites);
         }
         catch (Exception e) when (e is InvalidOperationException or IndexOutOfRangeException) { done = false; }
@@ -181,8 +198,45 @@ public sealed class Zelda2Code
 
     // A call keeps where it comes from in the game's own memory, as the console does: some routines take it away, to end the one that called them too.
     private void From(int back) { Push((byte)(back >> 8)); Push((byte)back); }
-    private void Push(byte value) => R[0x100 + S--] = value;
-    private byte Flags => (byte)(0x20 | (C ? 1 : 0) | (V ? 0x40 : 0) | (_n & 0x80) | (_z == 0 ? 2 : 0));
+    private void Back() { int low = Pull(); _to = low | Pull() << 8; }
+    private void BackFromFrame() { Flags = Pull(); Back(); }
+
+    private void Push(byte v) => R[0x100 + S--] = v;
+    private byte Pull() => R[0x100 + ++S];
+
+    /// <summary>The routine at an address the game worked out, in the bank that is in.</summary>
+    private void Go(int at)
+    {
+        bool gone = at >= 0xC000 ? GoIn7(at) : Bank switch { 0 => GoIn0(at), 1 => GoIn1(at), 2 => GoIn2(at), 3 => GoIn3(at), 4 => GoIn4(at), 5 => GoIn5(at), 6 => GoIn6(at), _ => GoIn7(at) };
+        if (!gone)
+            Lost(at);
+    }
+
+    private void Lost(int at) => throw new InvalidOperationException($"Zelda II: no routine at {at:X4} of bank {Bank} (mode {R[0x736]}, routine {R[0x73D]}).");
+
+    private byte Flags
+    {
+        get => (byte)(_n & 0x80 | (V ? 0x40 : 0) | (UsesStage3BBanks ? 0x30 : 0x20) | (_z == 0 ? 2 : 0) | (C ? 1 : 0));
+        set { _n = value; V = (value & 0x40) != 0; _z = (byte)(~value & 2); C = (value & 1) != 0; }
+    }
+
+    // ---- Sums
+
+    private void Add(byte v)
+    {
+        int sum = A + v + (C ? 1 : 0);
+        V = ((A ^ sum) & (v ^ sum) & 0x80) != 0;
+        C = sum > 0xFF;
+        A = (byte)sum;
+    }
+
+    private void AddOnly(byte v) => A = (byte)(A + v + (C ? 1 : 0));
+    private void Sub(byte v) => Add((byte)~v);
+    private void SubOnly(byte v) => A = (byte)(A - v - (C ? 0 : 1));
+
+    // ---- Memory
+
+    private int Word(int at) => at < 0xFF ? R[at] | R[at + 1] << 8 : Read(at) | Read(at == 0xFF ? 0 : at + 1) << 8;
 
     private sealed class RuntimeCpu(Zelda2Code host) : Triforge.Classic.Processor
     {

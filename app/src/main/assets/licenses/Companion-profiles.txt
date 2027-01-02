@@ -1,0 +1,28 @@
+BitPrism16, 2027-01-02. Read-only profile adaptations in profiles/read_only.
+*_ds_* uses data from DSnes by zhelon / TuGordoBello (Sebappz), GPL v3.
+https://github.com/zhelon/DSnes/tree/HEAD/assets/profiles
+See licenses/bitprism/COPYING-GPL-3.0.txt.
+*_sr_* adapts RAM coordinates from Farama Foundation Stable Retro.
+https://github.com/Farama-Foundation/stable-retro/tree/HEAD/stable_retro/data
+Changes include local SHA-1 selection, WRAM bus offset conversion, Russian labels and removal of unsupported fields and write actions.
+The MIT License
+
+Copyright (c) 2017-2018 OpenAI (http://openai.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

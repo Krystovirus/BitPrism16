@@ -11,11 +11,11 @@ android {
     ndkVersion = System.getenv("NDK_VERSION")?.takeIf { it.isNotBlank() } ?: "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.bitprism16"
+        applicationId = "com.bitprism16.restored"
         minSdk = 28
         targetSdk = 35
-        versionCode = 301
-        versionName = "0.3.1-stage3b"
+        versionCode = 402
+        versionName = "0.4.0-stage4"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -69,6 +69,8 @@ android {
         jniLibs {
             // Mandatory on Android 10+ (SELinux W^X) so dlopen() loads plugins from nativeLibraryDir
             useLegacyPackaging = true
+            keepDebugSymbols += "**/*_stage3b.so"
+            keepDebugSymbols += "**/libmdcompanion.so"
         }
     }
 

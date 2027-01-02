@@ -29,5 +29,16 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation" />
+
+        <activity
+            android:name="app.mdcompanion.host.MainActivity"
+            android:exported="false"
+            android:process=":mdcompanion"
+            android:taskAffinity="com.bitprism16.restored.mdcompanion"
+            android:label="BitPrism16 · MD Companion"
+            android:theme="@style/MDPlayerTheme"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|touchscreen|locale|layoutDirection|colorMode|fontWeightAdjustment|mcc|mnc"
+            android:launchMode="singleTask" />
     </application>
 </manifest>

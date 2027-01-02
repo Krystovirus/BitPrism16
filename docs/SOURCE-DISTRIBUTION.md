@@ -11,7 +11,7 @@ corresponding-source archives: they are different versions.
 | --- | --- |
 | BitPrism launcher, scanner, overlay and SAF firmware importer | `app/src/main`, Gradle files and wrapper |
 | Engine, JNI, shaders and handheld/Triforge adapters | `native-engine`, `plugin-sdk`, `triforge-aot` |
-| gba-duo / mGBA | `native-engine/third_party/gbaduo/gbaduo-clean-source.tar.gz`, the 3 integration patches, `scripts/build_gbaduo_core.sh`. The archive contains the already-modified source, 11 upstream mGBA patches, preferred palette tables, generator, build recipes and notices. |
+| gba-duo / mGBA | `native-engine/third_party/gbaduo/gbaduo-clean-source.tar.gz`, the local integration patches, `scripts/build_gbaduo_core.sh`. The archive contains the already-modified source, 11 upstream mGBA patches, preferred palette tables, generator, build recipes and notices. |
 | FCEUmm | `native-engine/third_party/fceumm-clean-dac51b8.tar.gz`, adapter CMake sources/PPU patch recipe |
 | bsnes-hd, clean SPC IPL and SGB core | `native-engine/third_party/bsnes-clean-source.tar.gz`, adapter CMake and PPU patch recipe, offline firmware import |
 | Compatibility rules | Original contributor CSV in `docs/compatibility`, app table in `app/src/main/assets/db`, selection logic and tests |

@@ -27,6 +27,7 @@ struct PrismRenderSettings {
     std::atomic<bool> enableRadianceGi{true};
     std::atomic<bool> enableWaterSsr{true};
     std::atomic<bool> handheldSession{false};
+    std::atomic<bool> nativeZelda2Session{false};
     std::atomic<bool> dualScreenActive{false};
 };
 

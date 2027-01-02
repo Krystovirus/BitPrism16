@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# id, title, live SHA-1 list, cartridge SHA-1 list, physical MD controls (tab separated)
+aerobiz	Aerobiz	-	104ad3c6f5aaba08270faf427991d6a256c6e67c,b4e5752453cb3e4b3f6cb4fd9ad6473b4b8addd4	A=Город на карте	B=Назад	C=Выбор	Start=Следующая авиакомпания
+aerobiz_supersonic	Aerobiz Supersonic	-	f29b148c052f50a89e3b877ce027a0d5aaa387d1,cdf10a1e179ad495b38245a792b879cfd00a07f5	C=Выбор
+ranger_x	Ranger X	-	2611c818ecb53edc7d561fce1a349acad6abff4a,53908ee1c47f0d9d49e81fc295379552e2198948,0006f55e826148cff9e717b582a39a04adf100df	A=Огонь влево	B=Спецоружие, смена оружия	C=Огонь вправо	X=Мотоцикл влево	Y=Предыдущее оружие	Z=Мотоцикл вправо	Mode=Вызвать мотоцикл или сесть
+the_terminator	The Terminator	-	c8ee275f2e30aaf6ad713c6cd915a4ede65328e0,6e7097adddb6a1addc7afaa118e3cfdcb7241de6	A=Граната	B=Огонь	C=Прыжок
+robocop_versus_the_terminator	RoboCop Versus The Terminator	-	b67b708006145406f2a8dacb237517ededec359a,21348f50ccb0031108ce3fb999026688e9bef4ed,77d044ae729c60405b4002cd7fcbd982bda1cb72	A=Сменить оружие	B=Огонь	C=Прыжок
+alien_soldier	Alien Soldier	-	fa141778bd6540775194d77318f27d2a934e1ac1,8f6eb584ed9487b8504fbc21d86783f58e6c9cd6,4dae2cb7c9adddd0ab829a8c62eba05205fb521b	A=Выбор оружия	B=Выстрел	C=Прыжок, парение
+aladdin	Aladdin	e9823b60f7cfa0b8619dd58af959b31fc4f2a4f0	d21c085b8429edc2c5092cd74ef3c36d01bf987f,e9823b60f7cfa0b8619dd58af959b31fc4f2a4f0	A=Бросить яблоко	B=Удар мечом	C=Прыжок
+battletech	BattleTech	-	ee22ae12053928b652f9b9f513499181b01c8429,b28808e7127429c06b34974a2544d8f951253e6d	A=Тяжёлое оружие	B=Огонь, удерживать для поворота башни	C=Тактическое оружие	Start=Радар
+beyond_oasis	Beyond Oasis	-	2944910c07c02eace98c17d78d07bef7859d386a,178ef742dad227d4128fa81dddb116bad0cabe1d,677e1fbf2f6f90dd5a016f3bd5f305547249205a,a82ffb7c4bf4b0f89f42a9cdc6600bc5bac1c854,0fcc02355176e1c96043f4d827a3ff88d2d272df,54296f5cf1917c568bb29b0086641c282b8884bd,435a45cc10370fdc7170ae5972f441c019d70c2c	A=Вызвать духа	B=Атака	C=Прыжок	X=Карта	Y=Оружие	Z=Предметы	Start=Пауза и страницы
+bubsy	Bubsy in Claws Encounters of the Furred Kind	-	719140754763e5062947ef9e76ee748cfad38202,031e5ea1004e88f100c57933a77b74b411648a86	A=Планирование	B=Прыжок	C=Удерживать с направлением для обзора
+bubsy_2	Bubsy II	-	0cfb6c619798ba47f35069dea094fbc96f974ecb,8d638b3e09798f769887c8ff41fb42379736bace	A=Прыжок или огонь в самолёте	B=Планирование или сброс пирога	C=Предмет
+chuck_rock	Chuck Rock	-	832a18eb028630e31b5bacd05f9694f4a827268b	A=Нет действия	B=Удар животом, бросок, вниз для подъёма	C=Прыжок
+chuck_rock_2	Chuck Rock II: Son of Chuck	-	f5dc902a3d722842a4fb536644102de600e7dca3	A=Встать на дубинку	B=Удар дубинкой	C=Прыжок
+crusader_of_centy	Crusader of Centy / Soleil	-	bf2e8d122f4670865bedbc305ef991ee5f52d647,110a61671b83fe17fba768ab85b535ca1cc6d7ea,7890074018f165eeb1281d81039fb07ccde7d197,65c8b7ab94b05812d009b4bebda3c49891a6bfbe,e0df9f3cb64beb3ea921653eccdd45aca6abc0aa,40265aae1b43f004434194038d32ca6b4841707d,b166658d8a3a7d20b46563dc577c4d841992592f	A=Разговор или атака	B=Прыжок после обучения	C=Способность спутника	Start=Меню
+wonder_boy_3_monster_lair	Wonder Boy III: Monster Lair	-	1fd3f77a2223ebeda547b81e49f3dfc9d0197439	A=Прыжок	B=Стрельба	C=Прыжок
+alex_kidd_enchanted_castle	Alex Kidd in the Enchanted Castle	-	bbb204c1eb5ca1b6d180c32722955b2c39d2c17b	A=Прыжок	B=Удар	C=Прыжок
+new_zealand_story	The New Zealand Story	-	07b75c12667c6c5620aa9143b4c5f35b76b15418	A=Огонь	B=Прыжок	C=Огонь
+greendog	Greendog: The Beached Surfer Dude!	-	fe47514e9aeecabaed954a65d7241079dfec3d9e,75779e9261d0adaa173d250cbe667593d207e2f8	A=Экстренный предмет	B=Бросок	C=Прыжок
+desert_strike	Desert Strike: Return to the Gulf	-	d7e7d8c358eb845b84fb08f904cc0b95d0a4053d,48602cff5f5f5b1d0d15333fba7636b2c9a614f4	A=Ракета Hellfire	B=Ракеты Hydra	C=Пулемёт	Start=Карта
+alien_3	Alien 3	-	26959752d0683298146c2a89599fa598d009651b,1f4b969592f98d2692cb06eca550da9c03062593,b219bf3badaa52ad78b7996a9d34bbbc380044bb	A=Смена оружия	B=Огонь	C=Прыжок
+buck_rogers	Buck Rogers: Countdown to Doomsday	-	89c39f00745f2a8798fe985ad8ce28411b977f9e	A=Команда	C=Выбор или ответ
+contra_hard_corps	Contra: Hard Corps	967c5518a6d48e71d0e6fea9d1a64af95659575a	68ea84146105bda91f6056932ff4fb42aa3eb4a7,69d905751ffa6a921586767263e45ddeb73333c2,967c5518a6d48e71d0e6fea9d1a64af95659575a	A=Смена оружия, при стрельбе смена стойки	B=Огонь	C=Прыжок
+dd_warriors_eternal_sun	Dungeons & Dragons: Warriors of the Eternal Sun	-	9135f7fda03ef7da92dfade9c0df75808214f693	A=Предмет в одной руке	B=Предмет в другой руке	C=Пропуск хода	Start=Лагерь
+castle_of_illusion	Castle of Illusion Starring Mickey Mouse	-	4ac3687634a5acc55ac7f156c6de9749158713e4,0679162757f375751a677fd05195c9248abc84f0,11ffaa70467a636a2af8b119c2e74e1913bf0b6f	A=Бросок	B=Бросок	C=Прыжок, удерживать для высоты
+castlevania_bloodlines	Castlevania: Bloodlines	d461bb3793fc0b3a5f4eb5460bda03b9dcb0be15	4809cf80ced70e77bc7479bb652a9d9fe22ce7e6,d461bb3793fc0b3a5f4eb5460bda03b9dcb0be15	A=Удар	B=Прыжок	C=Спецоружие
+dune	Dune: The Battle for Arrakis	-	0f7c1c130cb39abc97f57545933e1ef6c481783d,7a7e3ec6aaeb3d8fbcfb779834565412252ce616	A=Выбор объекта	B=Строительство	C=Ускорить курсор	Start=Настройки
+ecco_jr	Ecco Jr.	-	0b493ef23874f82606d4fd22c2380b289247aa9f,12b7b3ba1d6e2971d458adedffdb59ccf8afec59	A=Позвать
+ecco_the_dolphin	Ecco the Dolphin	-	2cad130f3118c189d39fd1d46c5c31a5060ce894,b1b421987feaeab3777724678c952359d397904f	A=Песня, удерживать для карты	B=Рывок или атака	C=Быстро плыть	Start=Пауза
+ecco_tides_of_time	Ecco: The Tides of Time	-	82ec466a81b95942ad849c5e2f88781bef28acc8,183090871bb7658c867a16e12d22a4f2256bfebc	A=Песня, удерживать для карты	B=Рывок и еда	C=Быстро плыть	Start=Пауза
+gauntlet_4	Gauntlet IV	-	d28e22207121f0e2980dd409b4fb24f9fb8967ae	A=Атака	B=Выстрел, удерживать для прицела	C=Зелье
+golden_axe	Golden Axe	eeb2d80d376b06e921afe5f271bbceb3fa1cfb3d	564e51f6b7fe5281f281d5fcb66767ab83ecf7b9,2ce17105ca916fbbe3ac9ae3a2086e66b07996dd,eeb2d80d376b06e921afe5f271bbceb3fa1cfb3d	A=Магия	B=Атака	C=Прыжок
+golden_axe_2	Golden Axe II	d58889037801d678134ea3e272f070f6bd2d6d0e	31f12a21af018cdf88b3f2170af5389b84fba7e7,d58889037801d678134ea3e272f070f6bd2d6d0e	A=Магия	B=Атака	C=Прыжок
+golden_axe_3	Golden Axe III	40642275cae3fd9d3e7cc7e78f2067c0947c5cca	cd9ecc1df4e01d69af9bebcf45bbd944f1b17f9f,40642275cae3fd9d3e7cc7e78f2067c0947c5cca	A=Магия	B=Атака	C=Прыжок
+fantastic_dizzy	Fantastic Dizzy	-	ddda3664e0e7e2999815cce50e3c02170a8fec52,b320174d3b43f30b477818a27b4da30462a52003,8bab694c671cb0fb151d1f6ce55d69df4e4724de	A=Сумка	B=Поднять, поговорить или открыть	C=Прыжок
+the_lost_vikings	The Lost Vikings	-	f00464c111b57c8b23698760cbd377c3c8cfe712,c977a21d287187c3931202b3501063d71fcaf714,5c979914cf4f70459ee9fbabe1dd811dcc4dee9c	A=Рывок, лук или щит	B=Прыжок, меч или щит	C=Механизм или подсказка	Start=Пауза или сдача	X=Предыдущий викинг	Y=Предмет	Z=Следующий викинг	Mode=Сумка
+toejam_and_earl	ToeJam & Earl	-	7f82d8b57fff88bdca5d8aff85b01e231dc1239a,849de6ee79e2a5a78665b06e5e1575d2adcbf80f	A=Применить подарок	B=Подарки	C=Карта	Start=Пауза
+gunstar_heroes	Gunstar Heroes	-	7721e302555f16e3242ad4a47ed87a1de1882122	A=Смена оружия	B=Выстрел, захват или бросок	C=Прыжок
+jungle_strike	Jungle Strike	-	7a7568e39341b1bb218280ee05c2b37c273317b5,5da0921b1d5ad99caa6b06998d6e47087b6ba7e3	A=Hellfire в вертолёте	B=Hydra в вертолёте	C=Пулемёт в вертолёте	Start=Карта
+kid_chameleon	Kid Chameleon	-	28b904000b2863b6760531807760b571f1a5fc1d	A=Бег	B=Прыжок	C=Способность шлема
+landstalker	Landstalker	-	a37ae7f24218aaf7887125dddc44ac78e37ffd91	A=Удар или действие	B=Прыжок	C=Удар или действие	Start=Предметы
+light_crusader	Light Crusader	-	df58fbcbede4b9659740b5505641d4cc7dd1b7f8,4352ae7ba1316e4384c4632be80f2fe277443f51,2b8c0931c33c143d41ef7cff6a8dbb9b8351d613,0f018f95b4933bb5b3b3a91cee8b9a8ecb376942,cff84fd111b729a8dff0610afba231f442e3eee1	A=Заклинание	B=Атака или разговор	C=Прыжок или выбор	Start=Меню и карта этажа
+might_and_magic_2	Might and Magic: Gates to Another World	-	52e7ade244d48bc282db003d87c408e96dcb3d85	A=Новые параметры героя	B=Закрыть меню	C=Меню или выбор
+might_and_magic_3	Might and Magic III: Isles of Terra	-	d366d05644eb59a14baf3c2e7281c1584630c021	A=Перейти к кнопкам	B=Назад	C=Выбор	Start=Шаг вбок с направлением
+monster_world_4	Monster World IV	-	7896311b5ccb3cef49d73a0a91f5b4566d6cc92d,6c90e14b6dd1ce6fc33f74dc624edc2e00fc5038,46ba5e8775a2223fe5056f54555d9caa7d04f4e1,9ace4f764fa9f66aad11c52dd7e5f3a2a6cabb03,35910c20ff610072da75f56364e68e6e6e8e3e1e,9b494c054800da7206f2e7bb4ecc2e2e89fe4421,0802dd5e90825d613df25986ac5925afe2f902f6,4c320a393f5ab943bd3919f1181e140a535b714e,4048823b013e48b11f69726279314bf97f6941ea,11dda44294b0817ac936ddf87aae44a36985e8a1,c42e6d28c420c1834b122c03bd006a105cfca6ca,fd0010a0be5fe7dfdbae0eb6426d1abf68a4c086,77856977f491821bbc30239119f5bc8c76a17a85,930e3482ec330b3985bfc4e5775021464941f98c,f57a7d39a65d99eaf16241de5e24827743707822,0bd2d6a4a2c11b49e64b29d828c9329e349bb107	A=Позвать, взять или бросить спутника	B=Удар	C=Прыжок, со спутником двойной	Start=Предметы
+wonder_boy_in_monster_world	Wonder Boy in Monster World	-	87a968f773c7e807e647c0737132457b06b78276,1582f159e1969ff0541319a9bd7e6f7a53505d01	A=Предмет или магия	B=Удар мечом	C=Прыжок	Start=Снаряжение
+phantasy_star_2	Phantasy Star II	-	0711080e968490a6b8c5fafbb9db3e62ba597231,8d46b88b896d2c44449d41a0a558ed90ab6aca71	A=Разговор или осмотр	B=Отмена	C=Меню или выбор	Start=Пауза
+phantasy_star_3	Phantasy Star III	-	59d4914e652672fd1e453c76b8250d17e8ca154e,59558533c80095b39a86c0388f65a566b60d0605	A=Разговор, поиск или выбор	B=Отмена	C=Команды	Start=Пауза
+phantasy_star_4	Phantasy Star IV	-	bc7ff6d6a8408f38562bc610f24645cad6c42629,8f319f4318eea4c8ece733a4f066fc8e95e4834e	A=Лагерь	B=Продолжить разговор	C=Разговор или осмотр	Start=Системное меню
+rings_of_power	Rings of Power	-	84851ce4527761b8d74ce581c19e15d0dd17f368,c87cfc56b4e44c5dc8f407976329d7423bfca6e3	A=Автопуть или огонь	B=Войти или осмотреть	C=Разговор, остановка или выход	Start=Меню
+ristar	Ristar	-	1d15ff596dd4f3b2c1212a2e0c6e2b72f62c001e,a4dd8dc0b673afe7372ba9c05c8d6090302dcf4e,1c07743bd600b5c742585a44e374c5976426c4e0	A=Прыжок	B=Захват, удерживать для подтягивания	C=Прыжок
+rocket_knight_adventures	Rocket Knight Adventures	-	49634bb09c38fa03549577f977e6afb6cebaac48,cb741f868b0eba17819a27e37cda96f33674c342,76d33c8549cd86cb1a4d17ac6eb8dd47c2f07d03	A=Меч, удерживать для разгона	B=Прыжок	C=Меч, удерживать для разгона
+shining_in_the_darkness	Shining in the Darkness	-	4e10c90199d6edd2030a4ba1c42c7c166bf309ec,beb3e665f18bad53778208930f4aba8d7d7c22d8	A=Окна или выбор	B=Назад	C=Окна или выбор	Start=Начать игру
+streets_of_rage	Streets of Rage	-	3d74dbc81f3472a5bde45bf265e636a72a314667,731cdf182fe647e4977477ba4dd2e2b46b9b878a,d534994cd3a338dde6057e62936a13b8217697ff	A=Вызов полиции	B=Атака или поднять предмет	C=Прыжок	Start=Пауза
+streets_of_rage_2	Streets of Rage 2	96e04d7bea2e994b73904344187181941aacfc64	8b656eec9692d88bbbb84787142aa732b44ce0be,a0d3a216278aef5564dcbed83df0dd59222812c8,96e04d7bea2e994b73904344187181941aacfc64	A=Спецприём	B=Атака	C=Прыжок
+streets_of_rage_3	Streets of Rage 3	-	40a33dd6f9dab0aff26c7525c9b8f342482c7af6,5419f5eaf12201a662f03a79298a1b661005f73a,8c0bc5b66703efbdeef2d6ede5745aad89bd8a44,b9b2b4a98a9d8f4c49aa1e5395e2279339517fdb,5b99694d2872bcb4a2c0628a1e39597e738f60f7	A=Спецприём	B=Атака	C=Прыжок	X=Действие X	Y=Атака Y	Z=Удар назад
+shining_force	Shining Force	-	7cbb3ed31c982750d70a273b9561a9e1b2c04eea,83e106497b483eccd0245d5d54a71d8a0d9276d2	A=Выбор или команды	B=Назад	C=Команды или разговор
+shining_force_2	Shining Force II	-	22defc2e8e6c1dbb20421b906796538725b3d893,0f9b2c9584248197655335d7394417771ad5c8ab	A=Выбор или настройки	B=Назад или свободный курсор	C=Разговор, поиск или выбор	Start=Пауза
+quackshot	QuackShot Starring Donald Duck	2cd8ca2a2614cb467bd519f4359733122fe2142a	3acacac6c20d9b5f9ddeacb82b82b3039c4e2485,2cd8ca2a2614cb467bd519f4359733122fe2142a	A=Удерживать для ускорения	B=Стрельба	C=Прыжок	Start=Оружие и предметы
+x_men_2	X-Men 2: Clone Wars	-	61409e6cf6065ab67d8952b891d8edcf47777193,ed80cd4c19b8abc6ef0d0beb121f4e9d2e63b55b	A=Сила мутанта	B=Атака	C=Прыжок	Start=Пауза
+ys_3	Ys III: Wanderers from Ys	-	b3331b41a9a5e2c3f4fb3b64c5b005037a3b6fdd	A=Предмет	B=Меч или разговор	C=Прыжок	Start=Меню
+sonic_1	Sonic the Hedgehog	5fd426d8f0dadba3d3fa6966a7d23d39dcae3d2f	69e102855d4389c3fd1a8f3dc7d193f8eee5fe5b,5fd426d8f0dadba3d3fa6966a7d23d39dcae3d2f	A=Прыжок	B=Прыжок	C=Прыжок	Start=Пауза
+sonic_2	Sonic the Hedgehog 2	491aa4d84b5ec6444668e05f7dd26fb4108f703c	8bca5dcef1af3e00098666fd892dc1c2a76333f9,491aa4d84b5ec6444668e05f7dd26fb4108f703c	A=Прыжок, с ↓ разгон	B=Прыжок, с ↓ разгон	C=Прыжок, с ↓ разгон	Start=Пауза
+sonic_3_and_knuckles	Sonic 3 & Knuckles	cfbf98c36c776677290a872547ac47c53d2761d6	b711a909cce238ca4af3e517a2edca306228efa5,cfbf98c36c776677290a872547ac47c53d2761d6	A=Прыжок, повтор для приёма	B=Прыжок, повтор для приёма	C=Прыжок, повтор для приёма	Start=Пауза
+sonic_spinball	Sonic Spinball	-	24bf6342b98c09775089c9f39cfb2f6fbe7806f7,076371850006a3f6eb818bb4952c25be54327dd1	A=Левый рычаг	B=Правый рычаг	C=Оба рычага, прыжок
+world_of_illusion	World of Illusion Starring Mickey Mouse & Donald Duck	3659ea506af7700885c632a388cea6ce27c76b32	adb0a2edebb6f978c3217075a2f29003a8b025c6,4b7aa8de517516edd9ee5288124f77238fc9ba6b,c79935fdeb680a1a2e76db1aef2c6897e6ee8e4d,3659ea506af7700885c632a388cea6ce27c76b32	A=Бег с направлением	B=Магия	C=Прыжок	Start=Пауза
+shadowrun	Shadowrun	-	a06a281d39e845bff446a541b2ff48e1d93143c2,f377ea0139bc7f1ce37a7ca376260763b58d3eb8	A=Стрельба или выбор	B=Цель	C=Смена персонажа	Start=Сумка или пауза
+sword_of_vermilion	Sword of Vermilion	-	c18fc75e0c5fa0e98c8664903e978ec4f73ef5d2	A=Магия	B=Отмена	C=Меню, выбор или меч	Start=Продолжить игру
+starflight	Starflight	-	41722d8c0b4865ca8044fb53a818b13eded758fc,24252ca934be3f005436cdb85671413a9e6b0489	A=Выбор или тяга при посадке	C=Назад или экипаж	Start=Сохранение или выбор
+gods	Gods	-	bfc84beba074c7dc58b0b4fcac73fffcf0c6b585,9495e8535cac71d854b88846acf6f4bc1161d621	A=Огонь или рычаг	B=Прыжок	C=Взять или бросить
+crack_down	Crack Down	-	949cd961a99e9c35388cf6a4db5e866102ed27a2	A=Смена оружия	B=Огонь или удар вблизи	C=Супербомба	Start=Пауза
+asterix_and_the_great_rescue	Asterix and the Great Rescue	-	6d73f37fa31dbcc6a8e9e1590f552e084346088c,e6353362ba261f1f8efb31e624250e74e1ca0da1,e770c6c68894b97726c74cd8a7368e3616ec557c	A=Прыжок	B=Удар	C=Спецприём
+strider	Strider	-	26fe42d13a01c8789bbad722ebac05b8a829eb37	A=Прыжок	B=Меч	C=Прыжок	Start=Пауза
+thunder_force_2	Thunder Force II	-	b81e7ebc4ceb6c1ae2975d27e0a78ba1e8546b5f,44b173b74225e5b562cdf3982926a051f05ed98e	A=Смена оружия	B=Удерживать для стрельбы	C=Смена оружия
+thunder_force_3	Thunder Force III	-	9eadee76eb0509d5a0f16372fc9eac7a883e5f2d	A=Смена скорости	B=Огонь	C=Смена оружия	Start=Пауза
+bart_vs_the_space_mutants	The Simpsons: Bart vs. the Space Mutants	-	2d42143c83ec3b4167860520ee0a9030ef563333,d941c140b2a7eb513ad277e7b6ef50185683bdd9	A=Огонь или краска	B=Прыжок	C=Предмет	Start=Пауза и выбор предмета
+rolo_to_the_rescue	Rolo to the Rescue	670582d32016d11efd60e5d36074546ba9e7d15b	8f27907df777124311b7415cd52775641276cf0d,670582d32016d11efd60e5d36074546ba9e7d15b	A=Удерживать для бега	B=Прыжок, удерживать для высоты	C=Втянуть и выстрелить	Start=Выбор друга
+taz_mania	Taz-Mania	fea0610871955a1a04c7c0382002092e0c2154cb	01875bb6484d44a844f3d3e1ae141864664b73b8,fea0610871955a1a04c7c0382002092e0c2154cb	A=Спецприём или подбор	B=Вращение	C=Прыжок	Start=Пауза
+faery_tale_adventure	The Faery Tale Adventure	-	5d9a448d741743c7e75e5fe462e0da0ea3d18a13	A=Атака с направлением	B=Меню	C=Выбранное действие
+fantasia	Fantasia	-	e3ba172d93505f8e0c1763b600f68af11b68f261,e1d84357eb8dfb972f22e80b8d26a0b66167f69e,ce0f0813878700e78b3819ff0db49bd297add09e,154f082348c9181e1f0e09342c65e2014f4f99d7	A=Малое заклинание	B=Большое заклинание	C=Прыжок
+hook	Hook	-	67031af6ec4b771bd8d69a44c9945562a063593e,484b1d820a20050498fcad308fcaf057df80b56e	A=Меч, удерживать для бега	B=Прыжок	C=Взлететь
+the_humans	The Humans	-	21ad6238edf0aa0563782ef17439b0c73a668059	A=Предыдущий человек	B=Действие, удерживать для силы	C=Следующее действие	Start=Пауза
+risky_woods	Risky Woods	-	5664febf187d26274996c888778b0ff5268474f2	A=Бросок оружия	B=Прыжок	C=Замок ворот	Start=Пауза
+space_harrier_2	Space Harrier II	-	db4285e4ffb69aa9f1ca68c4103fbfd0843f7b86	A=Огонь или настройки на заставке	B=Огонь	C=Огонь
+james_pond_2	James Pond II: Codename RoboCod	-	e00c9ab1f22aeed3031ed9dd985539aa6e31a7a4	A=Вытянуться	B=Прыжок	C=Вытянуться
+jurassic_park	Jurassic Park	-	e7a1f49d362b5c7e13d9c7942d4a83fe003cfbd2,2dca183ddb79805b6300d8fcca1163fce88dd9db,d5d0e2ed4c00435ec4a343583bb399b07927de21,1c282477bcd6425893d0b48d5bda5e7876df7829	A=Смена оружия	B=Огонь	C=Прыжок	Start=Пауза
+tiny_toon_busters_hidden_treasure	Tiny Toon Adventures: Buster's Hidden Treasure	4a03d13776937bbfb7c26b59a14040ae9bdf9ca9	9e63b150cc2ec0ef141e68ffda862aa8db604441,4a03d13776937bbfb7c26b59a14040ae9bdf9ca9	A=Позвать помощника	B=Подкат с разбега	C=Прыжок или плавание	Start=Пауза
+comix_zone	Comix Zone	-	e8747eefdf61172be9da8787ba5be447ec73180f,9523cf8e485a3246027f5a02ecbcee3c5ba690f0,44f8c2a102971d0afcb0d9bd9081ccf51ff830a9,9cfdd1a39fbc68fc60b257f2ede7a1985c4cb6e8	A=Атака	B=Прыжок	C=Блок или выбранный приём	X=Левый предмет	Y=Центральный предмет	Z=Правый предмет
+vectorman	Vectorman	-	57a64d08028b539dc236a693d383f2e1269a5dd4,3e03440567d0a1950bc312312964a40937598c20,5a7aa211195534c963b7a282f66f2f240bc74ce9,1619c8010e5f7cc139d26c8b2b116fcdfd2a1ea3	A=Огонь	B=Огонь	C=Прыжок
+herzog_zwei	Herzog Zwei	-	8f7262102c2b2334f0bc88ee6fd6b08797919176,851be7abad64a4fb05e4c51ce26fbe5efe12ea42	A=Смена формы или груз	B=Огонь	C=Приказы	Start=Пауза
+theme_park	Theme Park	-	03c6504b5d797f10c7c361735d801902e4b00981,95b404a6df580ac27eeade13ef7dee0698f4fa75	A=Выбрать или разместить	B=Быстрое меню или удалить	C=Повтор быстрого меню	Start=Панель значков
+shinobi_3	Shinobi III: Return of the Ninja Master	7ff1b2bbf87968d6467b0858e38c67242007bcdc	1e07d7998e3048fcfba4238ae96496460e91b3a5,7ff1b2bbf87968d6467b0858e38c67242007bcdc	A=Ниндзюцу	B=Атака	C=Прыжок
+revenge_of_shinobi	The Revenge of Shinobi	-	b1044e3b782351e69eba0abc94a3f08c379c27bc,7ed6f142884a08bb3c07a2e6e35405440343502f,76af6ca97df08f2370f3a7fc2311781a0f147f4b,a88546e159bc882bf05eba66c09a3b21dee4154e,d5807a44d2059aa4ff27ecb7bdc749fbb0382550	A=Магия ниндзя	B=Атака	C=Прыжок
+shadow_dancer	Shadow Dancer: The Secret of Shinobi	-	c5f096b08470a564a737140b71247748608c32b6	A=Магия ниндзя	B=Атака	C=Прыжок
+ghouls_n_ghosts	Ghouls 'n Ghosts	-	aab6d20f01db51576b1d7cafab46e613dddf7f8a,3a3e9eb5caaf6cfb75e99ed2843d58b3dda7284f,a08a5764dc8651d31ef72466028cfb87fb6dd166,48d704bdd9e47ac61ccc2015c5696578a21bef9d	A=Прыжок	B=Огонь	C=Прыжок
+alisia_dragoon	Alisia Dragoon	-	69bf7a9ebcb851e0d571f93b26d785ca87621b01,c8a3667631fdbd4d0073e42ada9f7199d09c0cfa,04cf02a0004f2eba16af781dd55b946176bb9dbf	A=Выбор зверя	B=Молния	C=Прыжок
+legend_of_galahad	The Legend of Galahad	-	3368af01da1f3f9e0ea7c80783170aeb08f5c24d	A=Меч	B=Прыжок	C=Нет действия
+chakan	Chakan: The Forever Man	-	7eae088f0b15e4bcd9a6a38849df5a20446be548,46d8936d29f80a75f07674a4dc03a57912f6969e	B=Атака	C=Прыжок	Start=Алхимия и пауза
+bram_stokers_dracula	Bram Stoker's Dracula	-	4ede0e75054655acab63f2a41b8c57e1cf137e58,d1e2bb4febf973e3510118d2ea71b4c6594480a9	A=Клинок	B=Прыжок	C=Метательное оружие
+micro_machines	Micro Machines	-	6c822ab42a37657aa2a4e70e44b201f8e8365a98,bbcf8a40e7bfe09225fdc8fc3f22f8b8cc710d06,e01502bd192ce74ec2fe23ef56c77b9532a7542d	A=Тормоз или задний ход	B=Газ	C=Огонь на танке	Start=Выбор или пауза
+crue_ball	Crue Ball	-	f0c62f1beb4126d1d1d1b634d11fcd81f2723704,1ceb4370dacaa8e3ab4b8beb6ff008db269d0387	A=Запуск шара	B=Толчок	C=Правый рычаг
+rock_n_roll_racing	Rock n’ Roll Racing	-	9793572b6d64c85c1add0721c3be388ac18777d6,c4d84425c007711f006a67d6577fd90f421605e5,47eb330f0cebe63c2b78d90cec48f0cbf7078847	A=Переднее оружие	B=Газ	C=Заднее оружие	X=Нитро или прыжок	Mode=Резкий поворот с направлением
+cannon_fodder	Cannon Fodder	-	ced5f0967e30c3b4c4c2a81007a7db2910b1885d,74e7729db5ac89534dae081e27294fd26e9ff7cc	A=Идти к точке	B=Огонь	C=Граната или ракета	Start=Левая панель
+lemmings	Lemmings	-	61d468378c06a3d1044a8e11255294b46d0c094d,83aebf600069cf053282e813d3ab4910f586706e,f4b86031e348edb4dcffaf969998f368955828ce	A=Обзор с направлением	B=Выбор работы с направлением	C=Назначить работу	Start=Пауза
+lemmings_2	Lemmings 2: The Tribes	-	1de84f5c9b25f6af4c2c3e18bb710b9572fc0a10,b56f9e78dee0186c8f8103c7d125e8b497eb0196	A=Выбрать навык	B=Обзор с направлением	C=Слежение, дважды для вентилятора	Start=Пауза	X=Предыдущий навык	Y=Следующий навык	Z=Ускорение
+sk	Sonic & Knuckles	99f91c1a12cdaf6e88e6049c496b6260098106bb	99f91c1a12cdaf6e88e6049c496b6260098106bb	A=Прыжок, повтор для приёма	B=Прыжок, повтор для приёма	C=Прыжок, повтор для приёма	Start=Пауза
+sk2	Knuckles in Sonic 2	6cd0537a3aee0e012bb86d5837ddff9342595004	6cd0537a3aee0e012bb86d5837ddff9342595004	A=Прыжок, с ↓ разгон	B=Прыжок, с ↓ разгон	C=Прыжок, с ↓ разгон	Start=Пауза
+tmnt	TMNT · The Hyperstone Heist	021b3a96f7b7103678e3efcd173464c11bb2a2a4,f440dfa689f65e782a150c1686ab90d7e5cc6355	021b3a96f7b7103678e3efcd173464c11bb2a2a4,f440dfa689f65e782a150c1686ab90d7e5cc6355

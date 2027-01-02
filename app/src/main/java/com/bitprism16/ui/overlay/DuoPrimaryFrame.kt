@@ -6,7 +6,7 @@ data class DuoPrimaryFrame(val width: Int, val height: Int) {
 
     companion object {
         fun originalAspect(system: String): Float =
-            if (system == "GBA") 240f / 160f else 160f / 144f
+            when(system) { "MD" -> 320f/224f; "SMS" -> 256f/192f; "GBA" -> 240f/160f; else -> 160f/144f }
 
         fun unpack(system: String, packed: Int): DuoPrimaryFrame? {
             val width = packed ushr 16
@@ -14,6 +14,7 @@ data class DuoPrimaryFrame(val width: Int, val height: Int) {
             return when (system) {
                 "GB", "GBC" -> if ((width == 160 || width == 256) && height == 144) DuoPrimaryFrame(width, height) else null
                 "GBA" -> if (height == 160 && (width == 240 || width == 284)) DuoPrimaryFrame(width, height) else null
+                "MD","GG","SMS" -> if(width in 1..512 && height in 1..240) DuoPrimaryFrame(width,height) else null
                 else -> null
             }
         }

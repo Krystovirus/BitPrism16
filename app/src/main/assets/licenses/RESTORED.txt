@@ -1,0 +1,15 @@
+The compatibility modules libbsnes_hd_stage3b.so and libfceumm_prism_stage3b.so
+are unmodified ARM64 libraries supplied by the user in the Stage 3B Fork Wide APK.
+They retain the original upstream emulation paths, including data excluded from
+the later release cores. The application's own license does not convey rights to
+redistribute third-party ROM or firmware data. For local testing only.
+See compat/stage3b in the accompanying private source for the original adapters
+and SUBMODULES.txt for pinned source revisions. bsnes and FCEUmm license notices
+apply to the corresponding modules. The private Triforge integration includes
+the eight translated Zelda II banks from the supplied exact-fork source, used
+only for compatible program layouts. The user must still select a cartridge.
+The current SGB adapter uses a matching boot segment from the supplied original
+module when no user boot file or cartridge appendix is available. The Game Boy
+companion cartridge is still required. The GBA Duo archive merges the original
+fork's logo masks, profile prompts and GB startup state with the GTA ground and
+G-Zero HUD fixes from 23050f60.

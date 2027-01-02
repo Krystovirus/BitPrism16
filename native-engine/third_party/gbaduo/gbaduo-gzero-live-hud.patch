@@ -1,0 +1,280 @@
+--- a/gba-duo/src/emu.c
++++ b/gba-duo/src/emu.c
+@@ -3559,10 +3559,14 @@
+ #include <mgba/internal/gb/renderers/software.h>
+ #include <mgba/internal/gb/io.h>
+ 
++#include "gb_race_hud.h"
++
+ #define GBW_W 256
+ #define GBW_M 48
+ typedef struct {
+ 	bool installed, on;
++	bool raceTitle, raceReady;
++	GbRaceRaster raceRaster;
+ 	struct GB* gb;
+ 	struct GBVideoSoftwareRenderer* main;
+ 	struct GBVideoSoftwareRenderer ext[2];
+@@ -3573,6 +3577,7 @@
+ 	bool winL[GB_VIDEO_VERTICAL_PIXELS], winR[GB_VIDEO_VERTICAL_PIXELS];
+ 	void (*drawRange)(struct GBVideoRenderer*, int, int, int);
+ 	void (*finishScanline)(struct GBVideoRenderer*, int);
++	void (*finishFrame)(struct GBVideoRenderer*);
+ 	void (*writeVRAM)(struct GBVideoRenderer*, uint16_t);
+ 	uint8_t (*writeVideoRegister)(struct GBVideoRenderer*, uint16_t, uint8_t);
+ 	/* How fresh each map entry is (gbw_fresh): the scroll, unwrapped (sx, sy: every SCX / SCY
+@@ -3632,6 +3637,14 @@
+ 		}
+ 	}
+ 	gbw.drawRange(r, startX, endX, y);
++	if (owner && gbw.raceTitle && startX < endX) {
++		struct GBVideoSoftwareRenderer* m = gbw.main;
++		bool win = GBRegisterLCDCIsWindow(m->lcdc) && m->hasWindow && !m->d.disableWIN;
++		int wx = m->wx + m->currentWx - 7;
++		unsigned kind = !GBRegisterLCDCIsEnable(m->lcdc) ? RACE_LINE_OTHER :
++			!win || wx >= endX ? RACE_LINE_BG : wx <= startX ? RACE_LINE_WINDOW : RACE_LINE_OTHER;
++		gb_race_raster_add(&gbw.raceRaster, y, startX, endX, kind);
++	}
+ 	if (!margins) return;
+ 	if (startX == 0) {
+ 		gbw.lineScx[y] = gbw.main->scx, gbw.lineScy[y] = gbw.main->scy;
+@@ -3692,6 +3705,8 @@
+ /* forget what was written (a state loaded, a reset): nothing in the margins until the game writes it again */
+ static void gbw_forget(Emu* e) {
+ 	if (!gbw.installed || !emu_is_gb(e) || e->core->board != gbw.gb) return;
++	gbw.raceReady = false;
++	memset(&gbw.raceRaster, 0, sizeof(gbw.raceRaster));
+ 	memset(gbw.written, 0, sizeof(gbw.written));
+ 	memset(gbw.lineDrawn, 0, sizeof(gbw.lineDrawn));
+ 	memset(gbw.winL, 0, sizeof(gbw.winL));
+@@ -3704,6 +3719,29 @@
+ 	gbw.finishScanline(r, y);
+ 	if (!gbw.on || (struct GBVideoSoftwareRenderer*) r != gbw.main || y < 0 || y >= GB_VIDEO_VERTICAL_PIXELS) return;
+ 	for (int k = 0; k < 2; ++k) gbw.finishScanline(&gbw.ext[k].d, y);
++}
++
++/* Verify the actual loaded cartridge, independently of display filename.
++ * CRC32 filters cheaply before the core's existing SHA-1 fingerprint call.
++ * Only the verified unmodified G-Zero World GP GBC version is eligible. */
++static bool gb_race_title(Emu* e) {
++	static const uint8_t sha[20]={0x04,0x07,0xa3,0xfc,0x4c,0x8c,0x67,0x11,0xcd,0xe8,
++		0xfe,0x9d,0x07,0x86,0x0d,0xc3,0xef,0x07,0x5f,0x5e};
++	if (!emu_is_gb(e) || e->romCrc != 0x2F813033u || e->core->romSize(e->core)!=262144 || e->gbSgb || !(((struct GB*)e->core->board)->model & GB_MODEL_CGB)) return false;
++	uint8_t actual[20]={0};
++	e->core->checksum(e->core, actual, mCHECKSUM_SHA1);
++	return !memcmp(actual,sha,sizeof(sha));
++}
++
++static void gbw_finish(struct GBVideoRenderer* r) {
++	gbw.finishFrame(r);
++	if ((struct GBVideoSoftwareRenderer*)r != gbw.main || !gbw.raceTitle) return;
++	gbw.raceReady = GBRegisterLCDCIsEnable(gbw.main->lcdc) && gb_race_raster_match(&gbw.raceRaster);
++	memset(&gbw.raceRaster, 0, sizeof(gbw.raceRaster));
++}
++
++bool emu_gb_race_hud_ready(Emu* e) {
++	return gbw.installed && gbw.raceTitle && gbw.raceReady && emu_is_gb(e) && e->core->board == gbw.gb;
+ }
+ 
+ static bool gbw_on(Emu* e) {
+@@ -3735,9 +3773,12 @@
+ 		gbw.ext[k].temporaryBuffer = NULL;
+ 	}
+ 	gbw.gb = gb, gbw.main = m;
++	gbw.raceTitle = gb_race_title(e);
+ 	gbw.picX = e->picX, gbw.picY = e->picY;
+ 	gbw.drawRange = m->d.drawRange, m->d.drawRange = gbw_draw;
+ 	gbw.finishScanline = m->d.finishScanline, m->d.finishScanline = gbw_scanline;
++	gbw.finishFrame = m->d.finishFrame;
++	if (gbw.raceTitle) m->d.finishFrame = gbw_finish;
+ 	gbw.writeVRAM = m->d.writeVRAM, m->d.writeVRAM = gbw_vram;
+ 	gbw.writeVideoRegister = m->d.writeVideoRegister, m->d.writeVideoRegister = gbw_reg;
+ 	gbw.installed = gbw.on = true;
+@@ -3750,6 +3791,7 @@
+ 	if (!gbw.installed || !emu_is_gb(e) || e->core->board != gbw.gb) return;
+ 	gbw.main->d.drawRange = gbw.drawRange;
+ 	gbw.main->d.finishScanline = gbw.finishScanline;
++	gbw.main->d.finishFrame = gbw.finishFrame;
+ 	gbw.main->d.writeVRAM = gbw.writeVRAM;
+ 	gbw.main->d.writeVideoRegister = gbw.writeVideoRegister;
+ 	free(gbw.buf[0]), free(gbw.buf[1]), free(gbw.out);
+--- a/gba-duo/src/emu.h
++++ b/gba-duo/src/emu.h
+@@ -433,6 +433,8 @@
+  * off; emu_wide_active / _w / _h / _compose then give its picture as a patch's wide one. */
+ bool emu_gb_wide_set(Emu* e, bool on);
+ bool emu_gb_wide_active(void);
++/* Current complete authoritative GBC raster matches a verified race HUD split. */
++bool emu_gb_race_hud_ready(Emu* e);
+ /* HUD split (Mario Kart): while on, the BG layers in bgMask (bit 0 = BG0)
+  * and the sprites matching any of objs are left out of the game picture and
+  * drawn alone into hud (GBA_W x GBA_H, kept by the caller while the core is
+--- a/gba-duo/src/libretro.c
++++ b/gba-duo/src/libretro.c
+@@ -6,6 +6,7 @@
+  * against the app's traces through three test hooks (below). */
+ #include "libretro_core_options.h"
+ #include "hud.h"
++#include "gb_race_hud.h"
+ #include "logo.h"
+ #include "second.h"
+ #include <libretro.h>
+@@ -63,6 +64,7 @@
+ static uint32_t framePx[CORE_WIDE_W * CORE_H]; /* the frame, when the frontend lends none */
+ static int shownKind;                     /* the last frame's second screen (SHOWN_*), dimmed or not */
+ static bool shownDim;
++static bool raceHudDrawn; /* only when this frame has a real companion consumer */
+ static bool viewsCleared; /* the frontend presents no views, and the map is cleared */
+ static unsigned audioRate; /* the sample rate the frontend was last told (the game's at load: a copy isn't asked) */
+ 
+@@ -296,15 +298,35 @@
+ 	uint32_t* other = dst + (cfg.swap ? 0 : CORE_HALF * pitchPx);
+ 	const CorePic* p = NULL;
+ 	int width = (int) core_width();
+-	const uint32_t* centre = cfg.map && hud.gameShown ? hud.gameShown : emu_fb(&emu);
++	const uint32_t* centre = !raceHudDrawn && cfg.map && hud.gameShown ? hud.gameShown : emu_fb(&emu);
+ 	const uint32_t* gamePx = emu_wide_compose(centre);
+-	core_put(game, pitchPx, gamePx, emu_wide_w(), emu_wide_h(), 2, 0, false, width);
++	uint32_t raceHud[GB_RACE_W * GB_RACE_HUD_H];
++	int gameW=emu_wide_w(), gameH=emu_wide_h();
++	if (raceHudDrawn) {
++		int stride=0;
++		const uint32_t* raw=emu_fb_rows(&emu,&stride);
++		gb_race_copy_hud(raceHud,raw+emu.picY*stride+emu.picX,(size_t)stride);
++		/* Display only the game's actual visible playfield; the opaque HUD
++		 * covers the remaining lines, so there is no invented scenery below.
++		 * Center at unchanged 2x scale in the stable primary view canvas. */
++		if (emu_gb_wide_active()) gameH=GB_RACE_Y;
++		else {
++			static uint32_t narrowRace[GB_RACE_W*GB_RACE_Y];
++			for(int y=0;y<GB_RACE_Y;y++) memcpy(narrowRace+y*GB_RACE_W,raw+(emu.picY+y)*stride+emu.picX,GB_RACE_W*sizeof(uint32_t));
++			gamePx=narrowRace; gameW=GB_RACE_W; gameH=GB_RACE_Y;
++		}
++	}
++	core_put(game, pitchPx, gamePx, gameW, gameH, 2, 0, false, width);
+ 	if (width != CORE_W) {
+ 		/* Preserve the second screen's exact 480x320 pixels, centered
+ 		 * in the wider packed frame. The padding is outside its view. */
+ 		for (int y = 0; y < CORE_HALF; ++y)
+ 			memset(other + y * pitchPx, 0, (size_t) width * sizeof(*other));
+ 		other += (width - CORE_W) / 2;
++	}
++	if (raceHudDrawn) {
++		core_put(other, pitchPx, raceHud, GB_RACE_W, GB_RACE_HUD_H, 3, 0, false, CORE_W);
++		return;
+ 	}
+ 	if (shownKind == SHOWN_COMBAT) p = &combatPic;
+ 	else if (shownKind == SHOWN_HUD) p = &hudPic;
+@@ -341,7 +363,7 @@
+ /* the views (docs/LIBRETRO.md): the two screens every frame while the
+  * frontend presents them (a state load or run-ahead covered); else the map
+  * cleared once */
+-static void core_views(void) {
++static bool core_views(void) {
+ 	unsigned width = core_width();
+ 	unsigned top = cfg.swap ? CORE_W : width, bottom = cfg.swap ? width : CORE_W;
+ 	unsigned gameH = (unsigned) emu_wide_h() * 2;
+@@ -354,13 +376,14 @@
+ 	if (!coreOpts.views || !envCb(RETRO_ENVIRONMENT_GET_VIDEO_VIEWS_STATUS, &status)) status = 0;
+ 	if (status & RETRO_VIDEO_VIEWS_STATUS_PRESENTS) {
+ 		struct retro_video_views map = { .views = screens, .num_views = 2 };
+-		envCb(RETRO_ENVIRONMENT_SET_VIDEO_VIEWS, &map);
+ 		viewsCleared = false;
++		return envCb(RETRO_ENVIRONMENT_SET_VIDEO_VIEWS, &map);
+ 	} else if (!viewsCleared) {
+ 		struct retro_video_views none = { .num_views = 0 };
+ 		envCb(RETRO_ENVIRONMENT_SET_VIDEO_VIEWS, &none);
+ 		viewsCleared = true;
+ 	}
++	return false;
+ }
+ 
+ /* the game's frame done: its sound, at a rate the frontend knows (a GBA game
+@@ -385,7 +408,8 @@
+  * frame the module steps) */
+ static void core_output(bool full) {
+ 	size_t pitchPx;
+-	core_views();
++	bool presented = core_views();
++	raceHudDrawn = cfg.map && presented && emu_gb_race_hud_ready(&emu);
+ 	uint32_t* dst = core_frame(&pitchPx);
+ 	core_draw(dst, pitchPx);
+ 	videoCb(dst, core_width(), CORE_H, pitchPx * sizeof(*dst));
+@@ -421,8 +445,8 @@
+ }
+ /* the last frame's second screen (SHOWN_*), and whether it was dimmed */
+ RETRO_API int retro_gbads_test_shown(bool* dim) {
+-	*dim = shownDim;
+-	return shownKind;
++	*dim = raceHudDrawn ? false : shownDim;
++	return raceHudDrawn ? SHOWN_HUD : shownKind;
+ }
+ 
+ /* Independent companion metadata: 1/2/3 are actual profile pictures; 4 is
+@@ -430,6 +454,7 @@
+  * Do not change the existing upstream testShown contract. */
+ RETRO_API unsigned retro_gbads_companion_kind(void) {
+ 	if (!loaded || !cfg.map) return 0;
++	if (raceHudDrawn) return SHOWN_HUD;
+ 	if (shownKind >= SHOWN_COMBAT && shownKind <= SHOWN_MAP) return (unsigned) shownKind;
+ 	if ((shownKind == SHOWN_LOGO || shownKind == SHOWN_OFF) && logoShown && idlePx && idleW > 0 && idleH > 0) return SHOWN_LOGO;
+ 	return 0;
+@@ -890,7 +915,7 @@
+ 	core_input_descriptors();
+ 	audioRate = emu_audio_rate(&emu);
+ 	loaded = true, looping = false;
+-	shownKind = SHOWN_OFF, shownDim = viewsCleared = false;
++	shownKind = SHOWN_OFF, shownDim = viewsCleared = raceHudDrawn = false;
+ 	return true;
+ }
+ 
+@@ -937,6 +962,7 @@
+ 
+ void retro_unload_game(void) {
+ 	if (!loaded) return;
++	raceHudDrawn = false;
+ 	second_close();
+ 	emu_close(&emu);
+ 	core_pic_free(&mapPic), core_pic_free(&hudPic), core_pic_free(&combatPic);
+--- /dev/null
++++ b/gba-duo/src/gb_race_hud.h
+@@ -0,0 +1,39 @@
++/* SPDX-License-Identifier: GPL-3.0-only
++ * BitPrism16 / GBA Duo: an observed GBC raster split. No game graphics or
++ * emulated state are changed. All pixels are copied from the authoritative
++ * completed frame. */
++#ifndef GB_RACE_HUD_INCLUDED
++#define GB_RACE_HUD_INCLUDED
++#include <stdbool.h>
++#include <stdint.h>
++#include <stddef.h>
++#include <string.h>
++
++#define GB_RACE_W 160
++#define GB_RACE_H 144
++#define GB_RACE_Y 112
++#define GB_RACE_HUD_H 32
++
++/* One record for each completed scanline; invalidate partial/mixed rows. */
++typedef struct {
++    uint8_t end[GB_RACE_H], kind[GB_RACE_H];
++} GbRaceRaster;
++enum { RACE_LINE_BG=1, RACE_LINE_WINDOW=2, RACE_LINE_OTHER=4 };
++static inline void gb_race_raster_add(GbRaceRaster* f, int y, int first, int end, unsigned kind) {
++    if (y<0 || y>=GB_RACE_H || first>=end) return;
++    if(first!=f->end[y] || end>GB_RACE_W) { f->kind[y]|=RACE_LINE_OTHER; return; }
++    f->end[y]=(uint8_t)end;
++    f->kind[y]|=(uint8_t)kind;
++}
++static inline bool gb_race_raster_match(const GbRaceRaster* f) {
++    for (int y=0;y<GB_RACE_H;y++)
++        if (f->end[y]!=GB_RACE_W || f->kind[y]!=(y<GB_RACE_Y?RACE_LINE_BG:RACE_LINE_WINDOW)) return false;
++    return true;
++}
++/* Capture exact HUD pixels, including any foreground OBJ overlays. Source
++ * stride and origin are supplied by the actual emulator, never a guess. */
++static inline void gb_race_copy_hud(uint32_t* dst, const uint32_t* src, size_t stride) {
++    for (int y=0;y<GB_RACE_HUD_H;y++)
++        memcpy(dst+y*GB_RACE_W,src+(y+GB_RACE_Y)*stride,sizeof(*dst)*GB_RACE_W);
++}
++#endif

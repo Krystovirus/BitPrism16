@@ -1,0 +1,674 @@
+[
+ [
+  "nes",
+  "battlecity",
+  "ASM",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "Япония",
+  "F599A07E"
+ ],
+ [
+  "nes",
+  "battletoadsdoubledragon.*",
+  "ASM · WIP",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "США",
+  "53B02F3D"
+ ],
+ [
+  "nes",
+  "battletoads",
+  "Разбор",
+  "feos-tas/DisAssemble",
+  "Метки для отладчика. Полная сборка не подтверждена.",
+  ""
+ ],
+ [
+  "nes",
+  "chipndalerescuerangers2",
+  "ASM",
+  "g0me3/bfs_nes_cd2",
+  "Разбор второй части",
+  ""
+ ],
+ [
+  "nes",
+  "contra",
+  "ASM",
+  "vermiceli/nes-contra-us",
+  "США, посимвольная сверка при сборке",
+  "7BDAD8B4A7A56A634C9649D20BD3011B"
+ ],
+ [
+  "nes",
+  "contraforce",
+  "ASM",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "США",
+  "83D69922"
+ ],
+ [
+  "nes",
+  "galagademonsofdeath",
+  "ASM · WIP",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "США",
+  "E36D5991"
+ ],
+ [
+  "nes",
+  "iceclimber",
+  "ASM",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "Япония",
+  "80C41616"
+ ],
+ [
+  "nes",
+  "pacman",
+  "ASM",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "Япония v1.1",
+  "D747B639"
+ ],
+ [
+  "nes",
+  "rivercityransom",
+  "Порт",
+  "NJH-1001/RCRness",
+  "NESRecomp для ПК. США, CRC32 данных без iNES.",
+  "payload:E9C387EC"
+ ],
+ [
+  "nes",
+  "rivercityransom",
+  "ASM · WIP",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "США",
+  "C3508F7E"
+ ],
+ [
+  "nes",
+  "streetfighter3",
+  "ASM",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "9 Fighter",
+  "22CDD2F6"
+ ],
+ [
+  "nes",
+  "supermariobros",
+  "ASM",
+  "https://gist.github.com/1wErt3r/4048722",
+  "Аннотированный листинг 6502",
+  ""
+ ],
+ [
+  "nes",
+  "supermariobros2",
+  "ASM",
+  "Xkeeper0/smb2",
+  "PRG0 и PRG1. Проверить европейскую версию отдельно.",
+  ""
+ ],
+ [
+  "nes",
+  "supermariobros3",
+  "ASM",
+  "captainsouthbird/smb3",
+  "NESASM. Для PC10 нужна отдельная проверка.",
+  ""
+ ],
+ [
+  "nes",
+  "teenagemutantninjaturtles(?:iii.*|3)",
+  "ASM · WIP",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "США",
+  "DBB3BC30"
+ ],
+ [
+  "nes",
+  "bubblebobble",
+  "План",
+  "cyneprepou4uk/NES-Games-Disassembly",
+  "Только в планах.",
+  "D3A91B41"
+ ],
+ [
+  "nes",
+  "legendofzeldathe",
+  "Порт",
+  "Krystovirus/Triforge-Trilogy",
+  "Нативный маршрут уже есть в BitPrism. Новая диорама отдельно.",
+  ""
+ ],
+ [
+  "nes",
+  "legendofzeldathe",
+  "ASM",
+  "aldonunez/zelda1-disassembly",
+  "Исходная игра",
+  ""
+ ],
+ [
+  "nes",
+  "zeldaiitheadventureoflink",
+  "Порт",
+  "Krystovirus/Triforge-Trilogy",
+  "Нативный маршрут уже есть в BitPrism. Новая диорама отдельно.",
+  ""
+ ],
+ [
+  "nes",
+  "zeldaiitheadventureoflink",
+  "ASM",
+  "FiendsOfTheElements/z2disassembly",
+  "Исходная игра",
+  ""
+ ],
+ [
+  "snes",
+  "legendofzeldathealinktothepast",
+  "Порт",
+  "Krystovirus/Triforge-Trilogy",
+  "Нативный маршрут уже есть в BitPrism. Новая диорама отдельно.",
+  ""
+ ],
+ [
+  "snes",
+  "legendofzeldathealinktothepast",
+  "Порт",
+  "snesrev/zelda3",
+  "Реализация на C",
+  ""
+ ],
+ [
+  "snes",
+  "thelegendofzeldaparallelworlds",
+  "Смежный",
+  "snesrev/zelda3",
+  "Модификация ALttP. Поддержка конкретного хака не установлена.",
+  ""
+ ],
+ [
+  "snes",
+  "donkeykongcountry",
+  "ASM",
+  "Yoshifanatic1/Donkey-Kong-Country-1-Disassembly",
+  "SNES",
+  ""
+ ],
+ [
+  "snes",
+  "donkeykongcountry2.*",
+  "ASM",
+  "Yoshifanatic1/Donkey-Kong-Country-2-Disassembly",
+  "SNES",
+  ""
+ ],
+ [
+  "snes",
+  "donkeykongcountry3.*",
+  "ASM",
+  "Yoshifanatic1/Donkey-Kong-Country-3-Disassembly",
+  "SNES",
+  ""
+ ],
+ [
+  "snes",
+  "gooftroop",
+  "ASM",
+  "Yoshifanatic1/Goof-Troop-Disassembly",
+  "SNES",
+  ""
+ ],
+ [
+  "snes",
+  "kirbysdreamland3",
+  "ASM",
+  "Yoshifanatic1/Kirbys-Dream-Land-3-Disassembly",
+  "SNES",
+  ""
+ ],
+ [
+  "snes",
+  "supermetroid",
+  "Порт · WIP",
+  "snesrev/sm",
+  "Ранняя реализация на C. Проект предупреждает об ошибках.",
+  "da957f0d63d14cb441d215462904c4fa8519c613"
+ ],
+ [
+  "snes",
+  "supermetroid",
+  "ASM",
+  "strager/supermetroid",
+  "SNES",
+  ""
+ ],
+ [
+  "gb",
+  "metroidiireturnofsamus",
+  "ASM · WIP",
+  "Vashy777/metroid2",
+  "Проект в работе",
+  ""
+ ],
+ [
+  "gb",
+  "legendofzeldathelinksawakening",
+  "Смежный",
+  "zladx/LADX-Disassembly",
+  "Есть проект для DX на GBC. Оригинальный GB этим не подтверждён.",
+  ""
+ ],
+ [
+  "gbc",
+  "legendofzeldathelinksawakeningdx",
+  "ASM",
+  "zladx/LADX-Disassembly",
+  "DX",
+  "f75874e3654360094fc2b09bd1fed7e8,6d8f9cd72201caabdfd0455a819af9ce,2e2596c008d47df901394d28f5bd66ec,07c211479386825042efb4ad31bb525f,ccbb56212e3dbaa9007d389a17e9d075,7351daa3c0a91d8f6fe2fbcca6182478,e91fd46e7092d32ca264f21853f09539,b0080c2f1919a4bb0ea73b788f4a6786,1043fd167d0ed9c4094e3c9d8e757f1e,68242187b65166b5f8225b20e2021659,9734a976cb5bf790e7e552e3083e4bb1,853f10e9cee0e88238e4b7fce259a88a,bd2e15b417d364d24a97404b179a2dce,68242187b65166b5f8225b20e2021659"
+ ],
+ [
+  "gbc",
+  "legendofzeldatheoracleof(ages|seasons)",
+  "ASM",
+  "Stewmath/oracles-disasm",
+  "Проект собирает только США. Европейский перевод не соответствует целевой версии.",
+  ""
+ ],
+ [
+  "gba",
+  "grandtheftautoadvancerus",
+  "C · WIP",
+  "ahm3texe/gta-advance",
+  "Декомпиляция европейского издания.",
+  "06230842626da504f92396074f7c655e100f5d44"
+ ],
+ [
+  "gba",
+  "grandtheftautoadvancerus",
+  "Порт · WIP",
+  "wigwoo1/Grand-Theft-Auto-Advance-PC-Portq",
+  "Экспериментальная перекомпиляция BGTE для Windows. Игру целиком пока не пройти.",
+  ""
+ ],
+ [
+  "gba",
+  "zeldaminishcap.*",
+  "C · WIP",
+  "zeldaret/tmc",
+  "Декомпиляция The Minish Cap",
+  "b4bd50e4131b027c334547b4524e2dbbd4227130,6c5404a1effb17f481f352181d0f1c61a2765c5d,cff199b36ff173fb6faf152653d1bccf87c26fb7,63fcad218f9047b6a9edbb68c98bd0dec322d7a1,9cdb56fa79bba13158b81925c1f3641251326412"
+ ],
+ [
+  "gba",
+  "metroidfusion",
+  "C · WIP",
+  "metroidret/mf",
+  "Основная цель — США",
+  "ca33f4348c2c05dd330d37b97e2c5a69531dfe87"
+ ],
+ [
+  "gba",
+  "metroidzeromission.*",
+  "C · WIP",
+  "metroidret/mzm",
+  "Сборка под несколько регионов",
+  "5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8,0fd107445a42e6f3a3e5ce8c865f412583179903,096f07685a3dc9286e71aa0b761f233b5efa2fcd,58986c4d6f2e5ccdc04936cc8b7c9d378570710c,3c0b7ccd303c30ac5c4ffc9fb0aa7137a533ad69"
+ ],
+ [
+  "megadrive",
+  "sonicthehedgehog",
+  "ASM",
+  "sonicretro/s1disasm",
+  "16-битная версия",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicthehedgehog2",
+  "ASM",
+  "sonicretro/s2disasm",
+  "16-битная версия",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicthehedgehog3",
+  "ASM",
+  "sonicretro/skdisasm",
+  "Сборка buildS3",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicknuckles",
+  "ASM",
+  "sonicretro/skdisasm",
+  "Сборка buildSK",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicknucklessonicthehedgehog3",
+  "Порт",
+  "Eukaryot/sonic3air",
+  "Ремастер Sonic 3 & Knuckles. Проверить вариант объединённого образа.",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicknucklessonicthehedgehog3",
+  "ASM",
+  "sonicretro/skdisasm",
+  "Сборка buildS3Complete",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonic3dblast",
+  "ASM",
+  "sonicretro/s3ddisasm",
+  "Версия Mega Drive",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicthehedgehogspinball",
+  "ASM",
+  "sonicretro/spindisasm",
+  "Spinball",
+  ""
+ ],
+ [
+  "megadrive",
+  "ristar",
+  "ASM",
+  "sonicretro/ristar",
+  "Версия Mega Drive",
+  ""
+ ],
+ [
+  "megadrive",
+  "streetsofrage2?",
+  "Разбор",
+  "gsaurus/sor-disassemblies",
+  "Материалы анализа IDA для трилогии. Готовый порт не подтверждён.",
+  ""
+ ],
+ [
+  "megadrive",
+  "bareknuckleiii",
+  "Разбор",
+  "gsaurus/sor-disassemblies",
+  "Японский вариант третьей части. Ревизия не подтверждена.",
+  ""
+ ],
+ [
+  "megadrive",
+  "shiningforce",
+  "ASM",
+  "ShiningForceCentral/SF1DISASM",
+  "Первая часть",
+  ""
+ ],
+ [
+  "megadrive",
+  "shiningforceii",
+  "ASM",
+  "ShiningForceCentral/SF2DISASM",
+  "Вторая часть",
+  ""
+ ],
+ [
+  "megadrive",
+  "shininginthedarkness",
+  "ASM",
+  "ShiningForceCentral/SITDDISASM",
+  "Mega Drive",
+  ""
+ ],
+ [
+  "megadrive",
+  "landstalker",
+  "ASM",
+  "lordmir/landstalker_disasm_working",
+  "Mega Drive",
+  ""
+ ],
+ [
+  "megadrive",
+  "phantasystarii",
+  "ASM",
+  "jon13doe/SEGA_ps2_disasm",
+  "Mega Drive",
+  ""
+ ],
+ [
+  "megadrive",
+  "phantasystarsennenkinoowarini",
+  "Порт · WIP",
+  "MotaviaWorks/PSIVRecomp",
+  "Phantasy Star IV. Порт требует США.",
+  "bc7ff6d6a8408f38562bc610f24645cad6c42629"
+ ],
+ [
+  "megadrive",
+  "phantasystarsennenkinoowarini",
+  "ASM",
+  "squidfeatures/ps4disasm",
+  "Phantasy Star IV",
+  ""
+ ],
+ [
+  "mastersystem",
+  "phantasystar",
+  "ASM",
+  "sung3r/ps1disasm",
+  "Версия Master System",
+  ""
+ ],
+ [
+  "mastersystem",
+  "wonderboyiiithedragonstrap",
+  "Разбор",
+  "https://www.gamedeveloper.com/programming/wonder-boy-the-dragon-s-trap-reverse-engineering-an-1989-original-the-quest-for-accuracy",
+  "Разработчик описывает перенос. Общедоступная сборка из исходников не подтверждена.",
+  ""
+ ],
+ [
+  "gamegear",
+  "sylvantale",
+  "Смежный",
+  "sewave/translations/tree/master/gg/sylvantalegg",
+  "Перевод игры. Полная декомпиляция не подтверждена.",
+  ""
+ ],
+ [
+  "nes",
+  "supermarioworld",
+  "ASM · WIP",
+  "palaceswitcher/SMW-NES-Disassembly",
+  "Версия Hummer Team для Famicom. Нужна проверка варианта.",
+  ""
+ ],
+ [
+  "nes",
+  "tetris",
+  "ASM",
+  "zohassadar/TengenTetrisDisasm",
+  "Tengen Tetris, отдельный проект.",
+  "34113a102ccfff6a859f8ebb66c24260d43ec7ab"
+ ],
+ [
+  "snes",
+  "kirbysuperstar",
+  "ASM · WIP",
+  "Ankouno/KSS-disassembly",
+  "США",
+  ""
+ ],
+ [
+  "snes",
+  "strikegunnerstg",
+  "Порт",
+  "SlippyGetBackHere/Strike-Gunner-STG-Recomp",
+  "США",
+  "D054E288"
+ ],
+ [
+  "snes",
+  "zombiesatemyneighbors",
+  "Порт",
+  "moshferatu/zombies-ate-my-neighbors-pc-port",
+  "ПК, версия SNES.",
+  "1be79496d7a38b293d6a5d9fba0e16f3cb37d5ff"
+ ],
+ [
+  "megadrive",
+  "sonicknucklessonicthehedgehog2",
+  "ASM",
+  "sonicretro/ktes2",
+  "Knuckles in Sonic 2, режим Lock-On",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicknucklessonicthehedgehog3",
+  "Порт",
+  "mstan/Sonic3AndKnucklesRecomp",
+  "Статическая перекомпиляция объединённой версии.",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicthehedgehog",
+  "Порт",
+  "mstan/SonicTheHedgehogRecomp",
+  "Перекомпиляция оригинала Mega Drive.",
+  ""
+ ],
+ [
+  "megadrive",
+  "sonicthehedgehog2",
+  "Порт",
+  "mstan/SonicTheHedgehog2Recomp",
+  "Перекомпиляция второй части.",
+  ""
+ ],
+ [
+  "megadrive",
+  "streetsofrage",
+  "Порт",
+  "RuiNelson/StreetsOfRageProject",
+  "Перекомпиляция 68000 в C++ с Wide 16:9. Первая часть.",
+  ""
+ ],
+ [
+  "gbc",
+  "legendofzeldatheoracleof(ages|seasons)",
+  "Порт",
+  "ZakyPew/epoch-equinox",
+  "Epoch & Equinox. США или Австралия.",
+  "880374fb978b18af4aa529e2e32f7ffb4d7dd2f4,ba1268290fb2b1b70505d2d7b5825fc8a4816a4b"
+ ],
+ [
+  "gbc",
+  "legendofzeldatheoracleof(ages|seasons)",
+  "Порт",
+  "thibautbus/top",
+  "The Oracles Project. Требует основу США, перевод подключается отдельно.",
+  ""
+ ],
+ [
+  "gba",
+  "lttp4swords",
+  "Разбор",
+  "camthesaxman/zeldaalttp",
+  "Проект именно для сборника GBA. Полноту переноса Four Swords не установил.",
+  ""
+ ],
+ [
+  "megadrive",
+  "toejamearl",
+  "ASM",
+  "bstreiff/tje-disasm",
+  "Анализ оригинала, две ревизии.",
+  "7f82d8b57fff88bdca5d8aff85b01e231dc1239a,85e8d0a4fac591b25b77c35680ac4175976f251b"
+ ],
+ [
+  "snes",
+  "donkeykongcountry",
+  "Порт",
+  "elliotttate/DKC1Recomp",
+  "Десктопная перекомпиляция США 1.0.",
+  "fa8cacf5bbfc39ee6bbaa557adf89133d60d42f6cf9e1db30d5a36a469f74d15"
+ ],
+ [
+  "nes",
+  "supermariobros",
+  "Порт",
+  "mstan/SuperMarioBrosNESRecomp",
+  "Перекомпиляция оригинала для ПК.",
+  "33d23c2f2cfa4c9efec87f7bc1321ce3ce6c89bd,ea343f4e445a9050d4b4fbac2c77d0693b1d0922,facee9c577a5262dbe33ac4930bb0b58c8c037f7,e2929e10fccc0aa84e5776227e798abc07cedabf,fdbfc7871962f72a1ef57e5a7e456164fb93430b,68a55eafcefa3014a4771cb7983d7db42f80456a,11333adb723a5975e0ecca3aee8f4747aa8d2d26,cfbf98c36c776677290a872547ac47c53d2761d6,8bca5dcef1af3e00098666fd892dc1c2a76333f9"
+ ],
+ [
+  "gba",
+  "zeldaminishcap.*",
+  "Порт",
+  "mstan/MinishCapRecomp",
+  "США",
+  "b4bd50e4131b027c334547b4524e2dbbd4227130"
+ ],
+ [
+  "snes",
+  "legendofzeldathealinktothepast",
+  "Порт",
+  "mstan/ZeldaAlttPSNESRecomp",
+  "Отдельная перекомпиляция SNES.",
+  ""
+ ],
+ [
+  "snes",
+  "bszelda[ft]q",
+  "ASM",
+  "Yoshifanatic1/BS-Zelda-no-Densetsu-Disassembly",
+  "BS Zelda. Нужно уточнить выпуск и правки для автономного запуска.",
+  ""
+ ],
+ [
+  "megadrive",
+  "quackshotstarringdonaldduck",
+  "ASM",
+  "lab313ru/quackshot_src",
+  "Сборка в AS.",
+  ""
+ ],
+ [
+  "megadrive",
+  "toystory",
+  "ASM",
+  "consolesplayingconsoles/toy-story-disasm",
+  "Mega Drive, сверка с опубликованными версиями.",
+  "49be571cd943fd594949c318a0bdbe6263fdd512,6e7bb9b191389973922a5ab9978205bb9d2664cc,12df4adf74a2d460c15130e17c6eeb6cac134fc1,f0181d510065112f2e7e382d56652a69316d676a"
+ ],
+ [
+  "megadrive",
+  "phantasystariiigenerationsofdoom",
+  "ASM",
+  "brecert/ps3disasm",
+  "Третья часть для Mega Drive.",
+  ""
+ ],
+ [
+  "gba",
+  "grandtheftautoadvancerus",
+  "Порт",
+  "SlickAmogus/GTAAdvanceRecomp",
+  "ПК, американская версия BGTE.",
+  "742fc0062ad930253ffea449953061381577649e"
+ ]
+]

@@ -1,0 +1,2 @@
+fc26b25ea236f0f877f0265d2a2c37dfd93dfde9 native-engine/third_party/bsnes-hd
+dac51b8e48afffb0532190972b94e4a5aea7d6f1 native-engine/third_party/fceumm

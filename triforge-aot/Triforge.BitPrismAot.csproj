@@ -32,11 +32,11 @@
     <EmbeddedResource Include="RomData\NesTables.bin" LogicalName="NesTables.bin" />
     <EmbeddedResource Include="Zelda1\Extract\Data\*.csv" LogicalName="zelda1/%(Filename)%(Extension)" />
   </ItemGroup>
-  <!-- Fail closed if an old checkout or a merge restores disassembly-generated banks. -->
-  <Target Name="RejectStaticZelda2Banks" BeforeTargets="CoreCompile">
+  <!-- The private Stage 3B variant uses the eight matching bank translations. -->
+  <Target Name="VerifyStage3BBanks" BeforeTargets="CoreCompile">
     <ItemGroup>
-      <ObsoleteZelda2Bank Include="$(MSBuildProjectDirectory)/Zelda2/Code/Zelda2Code.Bank*.cs" />
+      <Stage3BBank Include="$(MSBuildProjectDirectory)/Zelda2/Code/Zelda2Code.Bank*.cs" />
     </ItemGroup>
-    <Error Condition="'@(ObsoleteZelda2Bank)' != ''" Text="Do not ship static Zelda II banks. Use the cartridge-backed native runtime." />
+    <Error Condition="'@(Stage3BBank->Count())' != '8'" Text="Incomplete private Stage 3B bank set." />
   </Target>
 </Project>

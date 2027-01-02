@@ -65,6 +65,8 @@ fun LibraryScreen(
     driverLabel: String,
     onSelectRomFolder: (String) -> Unit,
     onImportTurnipDriver: () -> Unit,
+    onMdPlayer: () -> Unit,
+    onMdChoose: (ScannedRom) -> Unit,
     onLaunchRom: (ScannedRom, Boolean) -> Unit,
     firmwareRequest: String? = null,
     onFirmwareRequestHandled: () -> Unit = {}
@@ -77,7 +79,7 @@ fun LibraryScreen(
     val filtered = remember(roms, activeFilter) {
         roms.filter { r ->
             when (activeFilter) {
-                "SNES", "NES", "GB", "GBC", "GBA" -> r.identification.system == activeFilter
+                "SNES", "NES", "GB", "GBC", "GBA", "MD", "SMS", "GG" -> r.identification.system == activeFilter
                 "NATIVE" -> r.isBuiltInDemo || r.identification.matchedGame?.preferredRuntime?.startsWith("native") == true
                 else     -> true
             }
@@ -162,7 +164,7 @@ fun LibraryScreen(
                             modifier = Modifier.height(30.dp)
                         )
                         Text(
-                            text = "STAGE 3B • NES / SNES / GB / GBC / GBA",
+                            text = "STAGE 4 • Nintendo / Sega",
                             color = Color(0xFF94A3B8),
                             fontSize = 8.sp,
                             letterSpacing = 1.6.sp
@@ -200,6 +202,10 @@ fun LibraryScreen(
 
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FirmwareImportButton(firmwareRequest, onFirmwareRequestHandled)
+                    if (activeFilter == "MD") {
+                        Text("MD Companion · CD", color = PrismAmber, fontSize = 12.sp,
+                            modifier = Modifier.clickable { onMdPlayer() }.padding(9.dp))
+                    }
                     (listOf("ALL", "SNES", "NES") + DuoCartridge.systems + "NATIVE").forEach { tab ->
                         val active = (activeFilter == tab)
                         Text(
@@ -277,7 +283,8 @@ fun LibraryScreen(
                         rom = rom,
                         forceEmulator = forceEmu,
                         onToggleCore = {
-                            useEmulatorOverride[key] = !forceEmu
+                            if (rom.identification.system == "MD") onMdChoose(rom)
+                            else useEmulatorOverride[key] = !forceEmu
                         },
                         onClick = { onLaunchRom(rom, forceEmu) }
                     )
@@ -348,6 +355,12 @@ private fun RomLibraryCard(
                 supportsNativeTriforge -> if (forceEmulator) "FCEUmm Prism Z-Tap • Smart 16:9 • Save States • $mapperInfo" else "Triforge NativeAOT • Widescreen 384×240 • Локализация RU"
                 id.system == "SNES" -> "bsnes-hd Prism PPU Z-Tap • 16:9 Widescreen • WRAM"
                 id.system == "NES" -> "FCEUmm Prism Z-Tap • Smart 16:9 • $mapperInfo"
+                id.system == "MD" -> "GX Wide · MD Companion 0.72"
+                id.system in DuoCartridge.sega -> "Genesis Plus GX Wide • " + when(id.system) {
+                    "MD" -> "Mega Drive / Genesis"
+                    "SMS" -> "Master System"
+                    else -> "Game Gear"
+                }
                 id.system in DuoCartridge.systems -> "gba-duo • mGBA • второй экран для поддерживаемых игр"
                 else -> rom.fileName
             },
@@ -357,7 +370,7 @@ private fun RomLibraryCard(
             overflow = TextOverflow.Ellipsis
         )
 
-        if (id.system in DuoCartridge.systems) {
+        if (id.system in DuoCartridge.systems && id.system !in DuoCartridge.sega) {
             val wide = rom.duoWide
             Text(
                 text = wide?.let { "Wide • таблица: ${it.recommendation.label}" } ?: "Wide • нет совпадения в таблице",
@@ -379,7 +392,10 @@ private fun RomLibraryCard(
         Spacer(modifier = Modifier.height(2.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (canSwitchCore) {
+            if (id.system == "MD") {
+                Text("Выбрать ядро ⇄", color = PrismCyan, fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp, modifier = Modifier.clickable { onToggleCore() }.padding(7.dp))
+            } else if (canSwitchCore) {
                 val altLabel = if (id.system == "SNES") "🎛 BSNES-HD ⇄" else "🎛 FCEUMM PRISM ⇄"
                 Text(
                     text = if (forceEmulator) altLabel else "⚡ NATIVE AOT ⇄",
@@ -400,7 +416,8 @@ private fun RomLibraryCard(
                         runningNative -> "⚡ TRIFORGE AOT"
                         id.system == "SNES" -> "🎛 BSNES-HD"
                         id.system == "NES" -> "🎛 FCEUMM PRISM"
-                        id.system in DuoCartridge.systems -> "GBA-DUO"
+                        id.system in DuoCartridge.sega -> "SEGA"
+                id.system in DuoCartridge.systems -> "GBA-DUO"
                         else -> id.matchedGame?.fallbackCore ?: "CORE"
                     },
                     color = if (runningNative) PrismCyan else PrismAmber

@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "game_id": "nes_sr_teenagemutantninjaturtlestournamentfighters",
+  "title": "Teenage Mutant Ninja Turtles Tournament Fighters",
+  "layout_mode": "readonly_deck",
+  "poll_rate_hz": 10,
+  "safe_write_guard": {
+    "binding": "enemy_health",
+    "allowed_values": []
+  },
+  "memory_bindings": {
+    "enemy_health": {
+      "domain": "WRAM",
+      "addr": "0x0591",
+      "type": "u8"
+    },
+    "health": {
+      "domain": "WRAM",
+      "addr": "0x0590",
+      "type": "u8"
+    }
+  },
+  "telemetry_badges": [
+    {
+      "key": "enemy_health",
+      "label": "HP ВРАГА",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "health",
+      "label": "ЗДОРОВЬЕ",
+      "icon": "•",
+      "offset": 0
+    }
+  ],
+  "quick_equip_slots": []
+}

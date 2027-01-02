@@ -12,7 +12,9 @@ import com.bitprism16.ui.overlay.GameplayInputState
 import android.os.Bundle
 import android.widget.Toast
 import androidx.compose.foundation.layout.aspectRatio
-import com.bitprism16.dualscreen.DuoFrameView
+import com.bitprism16.dualscreen.DuoDeck
+import com.bitprism16.dualscreen.MdProfile
+import com.bitprism16.dualscreen.CompanionRevision
 import com.bitprism16.scanner.DuoCartridge
 import com.bitprism16.scanner.DuoWideCompatibility
 import kotlinx.coroutines.CancellationException
@@ -106,6 +108,7 @@ class GameActivity : ComponentActivity() {
     }
     private var sessionStarted = false
     private var launchFailed = false
+    private var mdProfile: MdProfile? = null
     private var stagedDuo by mutableStateOf<DuoCartridge.Staged?>(null)
     private val wideCompatibility by lazy {
         runCatching {
@@ -116,11 +119,56 @@ class GameActivity : ComponentActivity() {
     }
     private val widePrefs by lazy { getSharedPreferences("duo_wide_preferences_v1", MODE_PRIVATE) }
 
+    private var pendingSlot=0
+    private fun applyDuoSetting(key:String,value:String) {
+        val cart=stagedDuo ?: return
+        val id=cart.saveDir.name
+        when(key) {
+            "palette" -> {
+                if(value !in setOf("gbc","dmg","pocket","sgb")) return
+                val file=android.util.AtomicFile(File(cart.saveDir,"palette.txt"))
+                val written=runCatching {
+                    val stream=file.startWrite()
+                    try {stream.write(value.toByteArray()); file.finishWrite(stream)}
+                    catch(e:Exception) {file.failWrite(stream); throw e}
+                }.isSuccess
+                overlayState=if(written) overlayState.copy(duoPalette=value,statusMessage="Палитра изменится при следующем запуске")
+                    else overlayState.copy(statusMessage="Ошибка записи палитры")
+            }
+            "tap" -> {
+                widePrefs.edit().putBoolean("tap/$id",value=="1").apply()
+                overlayState=overlayState.copy(duoTap=value=="1")
+                NativeEngine.setOption("duo_tap",value)
+            }
+            "water" -> {
+                val index=value.toIntOrNull() ?: return
+                if(index !in -1..3) return
+                widePrefs.edit().putInt("water/$id",index).apply()
+                overlayState=overlayState.copy(duoWater=index)
+                NativeEngine.setOption("duo_water",value)
+            }
+        }
+    }
+
     private fun observeDuoGeometry(system: String) {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
                     if (sessionStarted) {
+                        val status=NativeEngine.nativeDuoStatus()
+                        if(overlayState.duoPlanes!=status/10) overlayState=overlayState.copy(duoPlanes=status/10)
+                        if(pendingSlot!=0 && status%10!=1) {
+                            val slot=kotlin.math.abs(pendingSlot)
+                            val result=when {
+                                status%10==0 && pendingSlot<0 -> "Слот $slot пуст, повреждён или несовместим"
+                                status%10==0 -> "Ошибка записи слота $slot"
+                                pendingSlot>0 -> "Слот $slot сохранён"
+                                else -> "Слот $slot загружен"
+                            }
+                            pendingSlot=0
+                            overlayState=overlayState.copy(statusMessage=result)
+                            Toast.makeText(this@GameActivity,result,Toast.LENGTH_SHORT).show()
+                        }
                         val frame = DuoPrimaryFrame.unpack(system, NativeEngine.nativeGetPrimarySize())
                         if (frame != null && frame != overlayState.duoPrimaryFrame) {
                             overlayState = overlayState.copy(duoPrimaryFrame = frame)
@@ -160,15 +208,29 @@ class GameActivity : ComponentActivity() {
             lifecycleScope.launch {
                 var pending: DuoCartridge.Staged? = null
                 try {
-                    withContext(Dispatchers.IO) {
+                    mdProfile = withContext(Dispatchers.IO) {
                         pending = requireNotNull(contentResolver.openInputStream(Uri.parse(romUriStr))).use {
-                            DuoCartridge.stage(it, romSystem, cacheDir, filesDir)
+                            DuoCartridge.withRom(it,intent.getBooleanExtra("archived",false),cacheDir) { entry,data ->
+                                require(entry==null || (entry==romFileName && DuoCartridge.system(entry)==romSystem))
+                                DuoCartridge.stage(data, romSystem, cacheDir, filesDir)
+                            }
                         }
+                        if (romSystem == "MD") {
+                            try {
+                                assets.open(MdProfile.ASSET).bufferedReader().useLines {
+                                    MdProfile.identify(checkNotNull(pending).file, it)
+                                }
+                            } catch (_: java.io.IOException) { null }
+                        } else null
                     }
                     val cart = checkNotNull(pending)
                     val prefKey = DuoWideCompatibility.preferenceKey(romSystem, cart.saveDir.name)
                     val mode = prefKey?.let { widePrefs.getString(it, null) }?.takeIf(DuoPrimaryFrame::validWideMode) ?: "auto"
-                    overlayState = overlayState.copy(widescreenMode = mode)
+                    val palette=runCatching { File(cart.saveDir,"palette.txt").readText() }.getOrNull()
+                    overlayState = overlayState.copy(widescreenMode=mode,
+                        duoTap=widePrefs.getBoolean("tap/"+cart.saveDir.name,true),
+                        duoWater=widePrefs.getInt("water/"+cart.saveDir.name,-1),
+                        duoPalette=palette?.takeIf{it in setOf("dmg","pocket","sgb")} ?: "gbc")
                     stagedDuo = cart
                     pending = null
                 } catch (e: CancellationException) {
@@ -191,7 +253,7 @@ class GameActivity : ComponentActivity() {
             duoWideCompatibility = if (handheld) wideCompatibility.find(romSystem, romFileName) else null,
             widescreenMode = "auto",
             isFdsDisk = romFileName.endsWith(".fds", ignoreCase = true),
-            supportsSaveStates = (pluginSoName == "libfceumm_prism_plugin.so")
+            supportsSaveStates = handheld || (pluginSoName == "libfceumm_prism_plugin.so")
         )
 
         val fallbackProfile = if (romSystem == "NES") {
@@ -301,6 +363,7 @@ class GameActivity : ComponentActivity() {
                             onFlipFdsDisk = ::flipFdsDisk,
                             onResetGame = ::resetCartridge,
                             onClose = { setMenuOpen(false) },
+                            onDuoSetting = ::applyDuoSetting,
                             onExitGame = { finish() }
                         )
                     }
@@ -354,16 +417,29 @@ class GameActivity : ComponentActivity() {
     }
 
     private fun applyHideHud(on: Boolean) {
-        overlayState = overlayState.copy(hideHud = on)
-        NativeEngine.setOption("dual_screen_active", if (on) "1" else "0")
+        // A handheld's actual companion surface must exist before moving any
+        // game HUD pixels away from the authoritative primary frame. The
+        // display callback restores normal rendering on detach/dismiss.
+        val active = on && (overlayState.duoSystem == null || dualScreenManager.isDualScreenActive())
+        overlayState = overlayState.copy(hideHud = active)
+        NativeEngine.setOption("dual_screen_active", if (active) "1" else "0")
+    }
+
+    private fun duoSlot(request:Int) {
+        if(pendingSlot!=0 || !sessionStarted) return
+        pendingSlot=request
+        overlayState=overlayState.copy(statusMessage=if(request>0) "Сохранение…" else "Загрузка…")
+        NativeEngine.setOption(if(request>0) "save_state_slot" else "load_state_slot",kotlin.math.abs(request).toString())
     }
 
     private fun saveStateSlot(slot: Int) {
+        if(overlayState.duoSystem!=null) return duoSlot(slot)
         NativeEngine.setOption("save_state_slot", slot.toString())
         overlayState = overlayState.copy(statusMessage = "Слот #$slot сохранён")
     }
 
     private fun loadStateSlot(slot: Int) {
+        if(overlayState.duoSystem!=null) return duoSlot(-slot)
         NativeEngine.setOption("load_state_slot", slot.toString())
         overlayState = overlayState.copy(statusMessage = "Слот #$slot загружен")
     }
@@ -389,7 +465,12 @@ class GameActivity : ComponentActivity() {
         val cart = stagedDuo
         if (handheld && cart == null) return
         val romBytes = if (!handheld && romUriStr.isNotBlank()) {
-            runCatching { contentResolver.openInputStream(Uri.parse(romUriStr))?.use { it.readBytes() } }.getOrNull()
+            runCatching { contentResolver.openInputStream(Uri.parse(romUriStr))?.use {
+                DuoCartridge.withRom(it,intent.getBooleanExtra("archived",false),cacheDir) { entry,data ->
+                    require(entry==null || entry==romFileName)
+                    DuoCartridge.readBounded(data)
+                }
+            } }.getOrNull()
         } else null
         val saveDir = cart?.saveDir?.absolutePath ?: File(filesDir, "saves").apply { mkdirs() }.absolutePath
         val logicalRomPath = cart?.file?.absolutePath ?: romFileName.ifBlank { romUriStr }
@@ -457,18 +538,34 @@ class GameActivity : ComponentActivity() {
         sendInput()
         overlayState = overlayState.copy(
             activeCoreLabel = NativeEngine.getActiveRuntimeName(),
-            supportsSaveStates = (activePluginSo == "libfceumm_prism_plugin.so")
+            supportsSaveStates = handheld || (activePluginSo == "libfceumm_prism_plugin.so")
         )
 
         if (handheld) {
+            NativeEngine.setOption("duo_tap",if(overlayState.duoTap) "1" else "0")
+            NativeEngine.setOption("duo_water",overlayState.duoWater.toString())
             applyGraphicsStyle(overlayState.graphicsStyle)
             applyWidescreenMode(overlayState.widescreenMode)
             dualScreenManager.start {
-                AndroidView(factory = { DuoFrameView(it) }, modifier = Modifier.fillMaxSize())
+                BitPrismTheme {
+                    DuoDeck(overlayState,::applyGraphicsStyle,::applyWidescreenMode,::applyDuoSetting,
+                        ::saveStateSlot,::loadStateSlot,mdProfile)
+                }
             }
             return
         }
 
+        val standardCore = (romSystem == "NES" && activePluginSo == "libfceumm_prism_plugin.so") ||
+            (romSystem == "SNES" && activePluginSo == "libbsnes_hd_plugin.so")
+        if (standardCore && romBytes != null && !overlayState.isFdsDisk) {
+            val verified = runCatching {
+                val path = assets.open(CompanionRevision.ASSET).bufferedReader().useLines {
+                    CompanionRevision.find(romSystem, romBytes, it)
+                }
+                path?.let { CompanionConfig.fromAsset(this, it) }
+            }.getOrNull()
+            if (verified != null) companionConfig = verified
+        }
         companionConfig?.let { cfg ->
             val poller = CompanionMemoryPoller(cfg, lifecycleScope).also { it.start() }
             companionPoller = poller

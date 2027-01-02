@@ -1,3 +1,11 @@
+BitPrism16 0.4.0 Stage 4 test 1 | Sega cartridge support
+See sega/LICENSE.txt and sega/SOURCES.txt for Genesis Plus GX Wide.
+
+BitPrism16 Restored 0.3.2 | Private Stage 3B integration
+Additional user-supplied components are described in RESTORED.txt.
+The original Stage 3B notices below refer to the unmodified base distribution.
+Do not use the base APK, source release or checksums as a substitute for this build.
+
 BitPrism16 | Licenses • Лицензии
 Copyright BitPrism16 contributors. The project's own original source code is
 licensed under GNU GPL version 3 only (GPL-3.0-only). No warranty is provided,
@@ -54,3 +62,8 @@ does not imply the complete SDK/toolchain is distributed in the APK.
 Собственный код BitPrism16: GNU GPL версии 3, без гарантии в пределах,
 допустимых законом. Права сторонних авторов сохраняются. Полный исходный код
 для установленной версии ищите в том же релизе GitHub, что и APK.
+
+sega/MD-Companion.txt — MD Companion and Stable Retro acknowledgements.
+Companion-profiles.txt — DSnes and Stable Retro, NES and SNES.
+
+mdcompanion/ — MD Companion 0.72 Android Player, sources, notices and changes.

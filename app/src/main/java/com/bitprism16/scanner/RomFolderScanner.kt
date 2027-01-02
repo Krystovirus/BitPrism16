@@ -13,6 +13,7 @@ data class ScannedRom(
     val fileName: String,
     val identification: RomIdentification,
     val isBuiltInDemo: Boolean = false,
+    val archived: Boolean = false,
     val duoWide: DuoWideCompatibility.Entry? = null
 )
 
@@ -55,6 +56,33 @@ class RomFolderScanner(
                         queue.add(docId)
                     } else {
                         val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        if(ext=="zip") {
+                            val uri=DocumentsContract.buildDocumentUriUsingTree(treeUri,docId)
+                            val result=runCatching {
+                                context.contentResolver.openInputStream(uri)?.use { stream ->
+                                    DuoCartridge.withRom(stream,true,context.cacheDir) { entry, data ->
+                                        val fn=requireNotNull(entry)
+                                        val system=DuoCartridge.system(fn)
+                                        val id=if(system==null) identifier.identify(fn,DuoCartridge.readBounded(data))
+                                            else RomIdentifier.handheld(fn,system)
+                                        ScannedRom(uri,fn,id,archived=true,duoWide=wideCompatibility.find(id.system,fn))
+                                    }
+                                }
+                            }.getOrNull()
+                            if(result!=null && (scope=="ALL" || scope==result.identification.system)) results+=result
+                            continue
+                        }
+                        if(ext=="bin" && scope!="MD") {
+                            val uri=DocumentsContract.buildDocumentUriUsingTree(treeUri,docId)
+                            val signature=runCatching {
+                                context.contentResolver.openInputStream(uri)?.use {
+                                    val header=ByteArray(260)
+                                    java.io.DataInputStream(it).readFully(header)
+                                    String(header,256,4,Charsets.US_ASCII)
+                                }
+                            }.getOrNull()
+                            if(signature!="SEGA") continue
+                        }
                         val handheld = DuoCartridge.system(name)
                         val platform = handheld ?: when (ext) {
                             "smc", "sfc" -> "SNES"

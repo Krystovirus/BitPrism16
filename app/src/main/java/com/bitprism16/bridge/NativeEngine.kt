@@ -4,6 +4,7 @@ import android.content.res.AssetManager
 import android.view.Surface
 
 object NativeEngine {
+    external fun nativeDuoStatus(): Int
     init {
         System.loadLibrary("bitprism_engine")
     }

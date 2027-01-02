@@ -9,6 +9,7 @@ layout(location = 0) out vec4 outSwapchainColor;
 
 layout(set = 0, binding = 0) uniform sampler2D uHdrScene;
 layout(set = 0, binding = 1) uniform sampler2D uBloomTex;
+layout(set = 0, binding = 3) uniform sampler2D uPixelHud;
 
 layout(push_constant) uniform TonemapPushConstants {
     float exposure;
@@ -17,6 +18,7 @@ layout(push_constant) uniform TonemapPushConstants {
     uint  presetMode;
     float uvScaleX;
     float uvScaleY;
+    uint pixelFlags;
 } pc;
 
 // AgX matrices (Troy Sobotka / Filament column-major)
@@ -67,6 +69,23 @@ vec3 tonemapAgxDisplay(vec3 linearColor, float contrastPower, float sat) {
 void main() {
     vec2 sampleUv = clamp(vUV * vec2(pc.uvScaleX, pc.uvScaleY), vec2(0.0), vec2(0.9995));
     vec3 hdr = texture(uHdrScene, sampleUv).rgb * pc.exposure;
+    if ((pc.pixelFlags & 1u) != 0u) {
+        // Point sampling at native texel centres, not the old bilinear scaling.
+        // A soft shoulder only above 0.80 preserves dark/mid pixel-art colours.
+        ivec2 extent=textureSize(uHdrScene,0);
+        ivec2 activeExtent=max(ivec2(1),ivec2(round(vec2(extent)*vec2(pc.uvScaleX,pc.uvScaleY))));
+        ivec2 px=clamp(ivec2(floor(vUV*vec2(activeExtent))),ivec2(0),activeExtent-1);
+        vec3 col=max(texelFetch(uHdrScene,px,0).rgb,vec3(0.0));
+        col += texture(uBloomTex,sampleUv).rgb*pc.bloomIntensity;
+        col = min(col,vec3(0.80)) + 0.20*(vec3(1.0)-exp(-max(col-0.80,vec3(0.0))*5.0));
+        if ((pc.pixelFlags & 2u) == 0u) {
+            vec4 hud=texelFetch(uPixelHud,px,0);
+            col=mix(col,hud.rgb,hud.a);
+        }
+        outSwapchainColor=vec4(clamp(col,0.0,1.0),1.0);
+        return;
+    }
+
 
     if (pc.presetMode == PRESET_PURE) {
         outSwapchainColor = vec4(clamp(hdr, 0.0, 1.0), 1.0);

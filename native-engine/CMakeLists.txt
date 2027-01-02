@@ -139,3 +139,7 @@ if(BITPRISM_BUILD_GBADUO)
     endif()
     add_subdirectory(cores/gbaduo_adapter)
 endif()
+
+if(ANDROID)
+    add_subdirectory(cores/sega_adapter)
+endif()

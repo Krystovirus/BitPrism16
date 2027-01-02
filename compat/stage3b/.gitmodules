@@ -1,0 +1,6 @@
+[submodule "native-engine/third_party/bsnes-hd"]
+	path = native-engine/third_party/bsnes-hd
+	url = https://github.com/DerKoun/bsnes-hd.git
+[submodule "native-engine/third_party/fceumm"]
+	path = native-engine/third_party/fceumm
+	url = https://github.com/libretro/libretro-fceumm.git

@@ -1,4 +1,5 @@
 #include "prism_vulkan.h"
+#include "zelda2_lighting.h"
 
 #include <android/log.h>
 
@@ -32,13 +33,14 @@ struct DeferredPC {
 };
 struct KawaseDownPC { float texelX, texelY, offset, threshold, softKnee; uint32_t isFirstPass; };
 struct KawaseUpPC   { float texelX, texelY, offset, pad0; };
-struct TonemapPC    { float exposure, bloomIntensity, saturation; uint32_t presetMode; float uvScaleX, uvScaleY; };
+struct TonemapPC    { float exposure, bloomIntensity, saturation; uint32_t presetMode; float uvScaleX, uvScaleY; uint32_t pixelFlags; };
 
 constexpr uint32_t kFlagDualScreen  = 1u << 0;
 constexpr uint32_t kFlagPbrNormal   = 1u << 1;
 constexpr uint32_t kFlagRadianceGi  = 1u << 2;
 constexpr uint32_t kFlagFxAdditive  = 1u << 3;
 constexpr uint32_t kFlagFxSubHalf   = 1u << 4;
+constexpr uint32_t kFlagZelda2Pixels = 1u << 5;
 } // namespace
 
 bool PrismVulkanCompositor::init(AAssetManager* assetManager, const CustomDriverConfig& driverCfg) {
@@ -635,7 +637,10 @@ bool PrismVulkanCompositor::createPipelinesAndDescriptors() {
     mkDsl({
         {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
         {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr}
+        {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr},
+        {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT, nullptr},
+        {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr},
+        {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_VERTEX_BIT, nullptr}
     }, m_dslTonemap);
     mkPl(m_dslTonemap, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT, sizeof(TonemapPC), m_plTonemap);
 
@@ -706,6 +711,9 @@ bool PrismVulkanCompositor::createPipelinesAndDescriptors() {
     writeImg(m_dsTonemap, 2, m_texWorldLow.view, m_nearestSampler);
     writeImg(m_dsTonemap, 0, m_hdrColor.view,   m_linearSampler);
     writeImg(m_dsTonemap, 1, m_bloomUp[1].view, m_linearSampler);
+    writeImg(m_dsTonemap, 3, m_texHud.view, m_nearestSampler);
+    writeImg(m_dsTonemap, 4, m_texSprites.view, m_nearestSampler);
+    writeImg(m_dsTonemap, 5, m_texForeground.view, m_nearestSampler);
 
     return true;
 }
@@ -974,7 +982,7 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
     }
 
     // Upload PointLight2D SSBO
-    const uint32_t lightCount = std::min(scene.lightCount, kMaxLights);
+    uint32_t lightCount = std::min(scene.lightCount, kMaxLights);
     auto* gpuLights = static_cast<GpuPointLight*>(m_lightsBuf[f].mapped);
     for (uint32_t i = 0; i < lightCount; ++i) {
         const auto& src = scene.lights[i];
@@ -995,6 +1003,23 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
     const bool giOn          = !isPure && m_supportsGiCompute && m_settings.enableRadianceGi.load(std::memory_order_relaxed);
     const bool waterOn       = !isPure && m_settings.enableWaterSsr.load(std::memory_order_relaxed);
     const bool dualScreen    = m_settings.dualScreenActive.load(std::memory_order_relaxed);
+    const bool zelda2Pixels = isUltra && m_settings.nativeZelda2Session.load(std::memory_order_relaxed);
+    if (zelda2Pixels) {
+        // Ignore the old full-screen Link halo. Derive compact light positions
+        // from the actual captured torch/fire layer, not RGB guesswork.
+        std::array<Zelda2FireLight, kMaxLights> fires{};
+        lightCount = lMain ? findZelda2FireLights(lMain->materialMask,
+            std::min(lMain->colorBuffer.width,kCanvasW),
+            std::min(lMain->colorBuffer.height,kCanvasH), lMain->materialMaskPitch, fires) : 0u;
+        for(uint32_t i=0;i<lightCount;++i) {
+            const auto& light=fires[i];
+            gpuLights[i].posRadiusIntensity[0]=light.x; gpuLights[i].posRadiusIntensity[1]=light.y;
+            gpuLights[i].posRadiusIntensity[2]=42.0f; gpuLights[i].posRadiusIntensity[3]=0.58f;
+            gpuLights[i].colorFlags[0]=1.0f; gpuLights[i].colorFlags[1]=0.83f;
+            gpuLights[i].colorFlags[2]=0.61f; gpuLights[i].colorFlags[3]=1.0f;
+        }
+    }
+
 
     auto runFsPass = [&](VkRenderPass rp, VkFramebuffer fb, uint32_t w, uint32_t h,
                          VkPipeline pipe, VkPipelineLayout pl, VkDescriptorSet ds,
@@ -1034,7 +1059,7 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
     };
 
     // PASS 1: G-Buffer + Auto Sobel Normals
-    BaseGBufferPC gbPc{1.0f / kCanvasW, 1.0f / kCanvasH, isUltra ? 2.4f : 1.7f, isUltra ? 2.1f : 1.4f};
+    BaseGBufferPC gbPc{1.0f / kCanvasW, 1.0f / kCanvasH, zelda2Pixels ? 0.60f : (isUltra ? 2.4f : 1.7f), zelda2Pixels ? -1.0f : (isUltra ? 2.1f : 1.4f)};
     runFsPass(m_rpGBuffer, m_fbGBuffer, kCanvasW, kCanvasH, m_pipeGBuffer, m_plGBuffer, m_dsGBuffer, &gbPc, sizeof(gbPc));
     m_gAlbedo0.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     m_gNrm0.layout    = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -1046,7 +1071,7 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
         lMain ? lMain->scrollX : 0.0f, lMain ? lMain->scrollY : 0.0f,
         static_cast<float>(kCanvasW), static_cast<float>(kCanvasH),
         m_elapsedSec, 48.0f, 0.022f, isUltra ? 0.38f : 0.24f,
-        waterOn ? 1u : 0u, 1u
+        waterOn && !zelda2Pixels ? 1u : 0u, 1u
     };
     runFsPass(m_rpWater, m_fbWater, kCanvasW, kCanvasH, m_pipeWater, m_plWater, m_dsWater, &wPc, sizeof(wPc));
     m_gAlbedo1.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -1127,6 +1152,8 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
     if (dualScreen) defFlags |= kFlagDualScreen;
     if (pbrOn)      defFlags |= kFlagPbrNormal;
     if (giOn)       defFlags |= kFlagRadianceGi;
+    if (m_settings.handheldSession.load() && scene.layerCount==6) defFlags |= 64u;
+    if (zelda2Pixels) defFlags |= kFlagZelda2Pixels;
     if (lFx) {
         if (lFx->blendMode == LayerBlendMode::Additive)        defFlags |= kFlagFxAdditive;
         if (lFx->blendMode == LayerBlendMode::SubtractiveHalf) defFlags |= kFlagFxSubHalf;
@@ -1135,8 +1162,8 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
     DeferredPC defPc{
         static_cast<float>(kCanvasW), static_cast<float>(kCanvasH),
         kCascadeW, kCascadeH, lightCount, defFlags,
-        isUltra ? 1.32f : 1.08f, 28.0f,
-        isUltra ? 2.6f : 1.6f, isUltra ? 0.42f : 0.28f
+        zelda2Pixels ? 0.70f : (isUltra ? 1.32f : 1.08f), zelda2Pixels ? 42.0f : 28.0f,
+        zelda2Pixels ? 0.65f : (isUltra ? 2.6f : 1.6f), zelda2Pixels ? 0.13f : (isUltra ? 0.42f : 0.28f)
     };
     runFsPass(m_rpHdrSingle, m_fbDeferred, kCanvasW, kCanvasH, m_pipeDeferred, m_plDeferred, m_dsDeferred[f], &defPc, sizeof(defPc));
 
@@ -1161,11 +1188,12 @@ bool PrismVulkanCompositor::renderLayeredFrame(const LayeredVideoFrame& scene) {
     const uint32_t activeH = std::clamp(scene.canvasHeight ? scene.canvasHeight : 240u, 64u, kCanvasH);
     TonemapPC tmPc{
         1.0f,
-        isUltra ? 0.36f : 0.22f,
+        zelda2Pixels ? 0.025f : (isUltra ? 0.36f : 0.22f),
         isUltra ? 1.18f : 1.08f,
         presetVal,
         static_cast<float>(activeW) / static_cast<float>(kCanvasW),
-        static_cast<float>(activeH) / static_cast<float>(kCanvasH)
+        static_cast<float>(activeH) / static_cast<float>(kCanvasH),
+        zelda2Pixels ? (1u | (dualScreen ? 2u : 0u)) : (defFlags & 64u)
     };
     const bool relief = isUltra && m_pipeHandheldRelief && m_settings.handheldSession.load(std::memory_order_relaxed);
     runFsPass(m_rpSwapchain, m_swapFramebuffers[swapIdx], m_swapExtent.width, m_swapExtent.height,

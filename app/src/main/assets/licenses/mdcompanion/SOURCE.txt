@@ -1,0 +1,13 @@
+MD Companion 0.72 Android Player, MD Companion contributors, GPL-3.0-only.
+Unmodified Rust ARM64 library from MDCompanion-0.72-android.apk:
+https://github.com/MDCompanion/md-companion/releases/tag/v0.72
+APK SHA-256 3fbb3eda344d6b4e8d360a624f076bc744e1d91fefd743d495b56570a54a5812
+libmdcompanion.so SHA-256 2eda35c0ed34c87c50e1dc8b47622a24e58e05ba8b4767a40632aec3063a44a4
+Corresponding Rust source, licences and build scripts, v0.72 commit 54ac54127598f73089924861e2d3b68898617ad7:
+https://github.com/MDCompanion/md-companion/archive/54ac54127598f73089924861e2d3b68898617ad7.zip
+See native/BUILD.txt and native/android/app/build.gradle (assemblePlayerRelease, no 32X).
+Modified Android Java host and integration, BitPrism16 contributors, 2027-01-02:
+https://github.com/Krystovirus/BitPrism16/releases/tag/v0.4.0-stage4
+See app/src/main/java/app/mdcompanion/host and com/bitprism16/MdLauncher.kt.
+Separate task, app-private ROM handoff and saves, shared folder grant tracking, standalone updater disabled.
+Full GPL in licenses/bitprism/COPYING-GPL-3.0.txt. Third-party notices also available in Player > About > Licences.

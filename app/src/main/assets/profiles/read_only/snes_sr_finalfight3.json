@@ -1,0 +1,38 @@
+{
+  "schema_version": 2,
+  "game_id": "snes_sr_finalfight3",
+  "title": "Final Fight3",
+  "layout_mode": "readonly_deck",
+  "poll_rate_hz": 10,
+  "safe_write_guard": {
+    "binding": "health",
+    "allowed_values": []
+  },
+  "memory_bindings": {
+    "health": {
+      "domain": "WRAM",
+      "addr": "0x0558",
+      "type": "u8"
+    },
+    "lives": {
+      "domain": "WRAM",
+      "addr": "0x0515",
+      "type": "u8"
+    }
+  },
+  "telemetry_badges": [
+    {
+      "key": "health",
+      "label": "ЗДОРОВЬЕ",
+      "icon": "•",
+      "offset": 0
+    },
+    {
+      "key": "lives",
+      "label": "ЖИЗНИ",
+      "icon": "•",
+      "offset": 0
+    }
+  ],
+  "quick_equip_slots": []
+}

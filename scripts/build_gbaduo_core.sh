@@ -10,8 +10,8 @@ fi
 grep -Eq '^Pkg.Revision = 29\.0\.14206865[[:space:]]*$' "$ndk/source.properties" ||
     { echo "Expected Android NDK 29.0.14206865" >&2; exit 1; }
 ndk="$(cd "$ndk" && pwd)"
-bundle="$root/native-engine/third_party/gbaduo/gbaduo-clean-source.tar.gz"
-expected="2f6be0abd0a11b9e5d5e1db7577b07bd24f8cf50191a46b8831f9859c6b3a3ed"
+bundle="$root/native-engine/third_party/gbaduo/gbaduo-restored-source.tar.gz"
+expected="fbdf8ee40b7c446b250ca071626847315c1ac5d0c2454a97066de01d8f09cc40"
 printf '%s  %s\n' "$expected" "$bundle" | sha256sum --check --status || {
     echo 'Wrong or missing sanitized GBA Duo corresponding-source archive' >&2; exit 1;
 }

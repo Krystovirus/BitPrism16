@@ -1,3 +1,23 @@
+# BitPrism16 0.4.0 — Stage 4
+
+[Пререлиз Android ARM64](https://github.com/Krystovirus/BitPrism16/releases/tag/v0.4.0-stage4) · [Установка, MD Companion, сборка и ограничения](STAGE4-RELEASE-RU.md)
+
+Для сборки из Git сначала запустите `python scripts/stage4_assets.py`. В архиве BitPrism16-0.4.0-Stage4-source.zip из релиза уже есть все восемь зависимостей. [Исходники Rust для MD Companion 0.72](https://github.com/MDCompanion/md-companion/archive/54ac54127598f73089924861e2d3b68898617ad7.zip).
+
+## Архив тестовых сборок
+
+## Stage 4 · 0.4.0 test 2
+
+[Игровые панели MD, профили NES и SNES, проверка и установка](STAGE4-TEST2-RU.md)
+
+## Stage 4 · 0.4.0 test 1
+
+[Сборка, управление и ограничения](STAGE4-RU.md) · [План автовыбора ядра](docs/CORE-SELECTION-RU.md)
+
+> **0.3.3 Stage 3C** | [Установка и сборка](STAGE3C-RU.md) · [Проверки](STAGE3C-QA.md)
+
+> **0.3.2 Restored** | [Pre-release, installation, firmware and tests](RESTORED-RU.md). The historical Stage 3B notes below describe the base release.
+
 <p align="center">
   <img src="docs/branding/bitprism16_hero_banner.png" alt="BITPRISM — RETRO TO ULTRA" width="680" />
 </p>

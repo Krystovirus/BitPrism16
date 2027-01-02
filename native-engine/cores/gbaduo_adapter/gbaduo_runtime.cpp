@@ -2,6 +2,8 @@
 // The emulator, profile workers and both pictures come from that core.
 #include "bitprism_secondary_frame.h"
 #include <libretro.h>
+#include "duo_layers.h"
+#include "duo_slot.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -18,7 +20,7 @@ using namespace bitprism;
 #define CORE_API(F) F(retro_api_version) F(retro_init) F(retro_deinit) \
  F(retro_set_environment) F(retro_set_video_refresh) F(retro_set_audio_sample) \
  F(retro_set_audio_sample_batch) F(retro_set_input_state) F(retro_set_input_poll) \
- F(retro_load_game) F(retro_unload_game) F(retro_run) F(retro_reset) \
+ F(retro_load_game) F(retro_unload_game) F(retro_run) F(retro_reset) F(retro_serialize_size) F(retro_serialize) F(retro_unserialize) \
  F(retro_get_memory_data) F(retro_get_memory_size) F(retro_get_system_av_info)
 struct Core {
     void* so = nullptr;
@@ -28,6 +30,8 @@ struct Core {
     // Stock v1.9.5 read-only observation of its own SHOWN_* selection.
     int (*shown)(bool*) = nullptr;
     unsigned (*companionKind)() = nullptr; // optional true title / map metadata from fork bridge
+    void (*tap)(bool)=nullptr;
+    const uint32_t* (*planes)(unsigned,unsigned)=nullptr;
     bool open() {
         so = dlopen("libgbaduo_core.so", RTLD_NOW | RTLD_LOCAL);
         if (!so) return false;
@@ -36,6 +40,8 @@ struct Core {
 #undef RESOLVE
         shown = reinterpret_cast<decltype(shown)>(dlsym(so, "retro_gbads_test_shown"));
         companionKind = reinterpret_cast<decltype(companionKind)>(dlsym(so, "retro_gbads_companion_kind"));
+        tap=reinterpret_cast<decltype(tap)>(dlsym(so,"retro_bp_enable_tap"));
+        planes=reinterpret_cast<decltype(planes)>(dlsym(so,"retro_bp_planes_v1"));
         return shown && retro_api_version() == RETRO_API_VERSION;
     }
     void close() { if (so) dlclose(so); *this = {}; }
@@ -84,6 +90,15 @@ public:
         std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return std::tolower(c);});
         if (ext != ".gb" && ext != ".gbc" && ext != ".gba") return false;
         gb = ext != ".gba";
+        if(gb) {
+            FILE* f=std::fopen((dir+"/palette.txt").c_str(),"rb");
+            if(f) {
+                char name[16]{};
+                if(std::fgets(name,sizeof(name),f) && (!std::strcmp(name,"dmg") ||
+                    !std::strcmp(name,"pocket") || !std::strcmp(name,"sgb"))) palette=name;
+                std::fclose(f);
+            }
+        }
         retro_game_info game{}; game.path = path;
         if (!(loaded = core.retro_load_game(&game))) return false;
         retro_system_av_info av{}; core.retro_get_system_av_info(&av);
@@ -106,7 +121,38 @@ public:
         clearSecond();
     }
     ~GbaDuo() override { shutdown(); }
+    bool stateAction(bool save,int slot) {
+        if (!loaded || slot<1 || slot>3 || !frameCounter) return false;
+        const auto n=core.retro_serialize_size();
+        if(!n || n>duo::limit)return false;
+        duo::SlotFile file(n);
+        auto path=dir+"/duo-slot-"+std::to_string(slot)+".bps";
+        if(save) {
+            if(!core.retro_serialize(file.body(),n)) return false;
+            file.seal();
+            return writeAtomic(path,file.data.data(),file.data.size());
+        }
+        if(!file.read(std::fopen(path.c_str(),"rb")))return false;
+        if(!core.retro_unserialize(file.body(),n))return false;
+        clearSecond();
+        return true;
+    }
     void setOption(const char* key,const char* val) override {
+        if (!key || !val) return;
+        if (!std::strcmp(key,"duo_layers")){
+            enhanced=*val=='1';
+            if(core.tap)core.tap(enhanced);
+            return;
+        }
+        if(!std::strcmp(key,"duo_water")){
+            water=*val>='0'&&*val<='3'?*val-'0':-1;
+            return;
+        }
+        if(!std::strcmp(key,"save_state_slot")||!std::strcmp(key,"load_state_slot")){
+            bool success=stateAction(*key=='s',val[0] && !val[1]?val[0]-'0':-1);
+            if(cb.onLog)cb.onLog(success?0:2,success?"duo-slot-ok":"duo-slot-error",cb.userData);
+            return;
+        }
         if (key && val && !std::strcmp(key,"dual_screen_active")) {
             bool enabled = !std::strcmp(val,"true") || !std::strcmp(val,"1");
             if (enabled != dual) { dual = enabled; updated = true; if (!dual) clearSecond(); }
@@ -177,7 +223,8 @@ private:
         case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE: *static_cast<bool*>(data)=t.updated; t.updated=false; return true;
         case RETRO_ENVIRONMENT_GET_VARIABLE: {
             auto& v=*static_cast<retro_variable*>(data); if(!v.key) return false;
-            if(!std::strcmp(v.key,"gbads_second_screen")) v.value=t.dual?"enabled":"disabled";
+            if(!std::strcmp(v.key,"bp_gb_palette")) v.value=t.palette.c_str();
+            else if(!std::strcmp(v.key,"gbads_second_screen")) v.value=t.dual?"enabled":"disabled";
             else if(!std::strcmp(v.key,"gbads_views")) v.value="enabled";
             else if(!std::strcmp(v.key,"gbads_wide_view")) v.value=t.wideMode;
             else if(!std::strcmp(v.key,"gbads_screens")) v.value="game_top";
@@ -242,10 +289,25 @@ private:
             uint32_t c=pixels[start+2*y*stride+2*x];
             t.rgba[y*sw+x]=0xff000000u|((c&0xff)<<16)|(c&0xff00)|((c>>16)&0xff);
         }
+        RenderLayer layers[6]{};
+        const auto* raw=(t.enhanced && t.core.planes)?t.core.planes(sw,sh):nullptr;
+        if(raw){
+            t.layers.build(raw,t.rgba.data(),sw*sh,t.gb,t.water);
+            for(unsigned k=0;k<6;k++){
+                layers[k].kind=static_cast<LayerKind>(k);
+                layers[k].zOrder=static_cast<int16_t>(10*k);
+                layers[k].colorBuffer={t.layers.pixels[k].data(),sw,sh,sw*4,PixelFormat::RGBA8888};
+            }
+            layers[1].materialMask=t.layers.material.data();
+            layers[1].materialMaskPitch=sw;
+            LayeredVideoFrame scene{sw,sh,layers,6,nullptr,0,1,1,1,1};
+            if(t.cb.onLayeredFrame) t.cb.onLayeredFrame(scene,t.cb.userData);
+        } else {
         RenderLayer plane{}; plane.kind=LayerKind::BackgroundMain;
         plane.colorBuffer={t.rgba.data(),sw,sh,sw*4,PixelFormat::RGBA8888};
         LayeredVideoFrame scene{sw,sh,&plane,1,nullptr,0,1,1,1,1};
         if(t.cb.onLayeredFrame) t.cb.onLayeredFrame(scene,t.cb.userData);
+        }
         // A fork-exported kind distinguishes an actual captured title picture
         // from the idle solid fill. Only publish genuine content, not fake maps.
         // Old core builds retain the original SHOWN_COMBAT/HUD/MAP semantics.
@@ -267,7 +329,10 @@ private:
 
     Core core;
     HostCallbacks cb{};
-    std::string dir;
+    std::string dir, palette="gbc";
+    bool enhanced=false;
+    int water=-1;
+    duo::Layers layers;
     std::array<Slot,2> slots{{{RETRO_MEMORY_SAVE_RAM,"battery.sav",{}},{RETRO_MEMORY_RTC,"battery.rtc",{}}}};
     std::array<uint32_t,284*160> rgba{};
     const char* wideMode="auto";
